@@ -9,6 +9,7 @@ wlan = None
 status = "off"          # off, scanning, connecting, connected, failed
 ssid = None
 last_sync = 0
+_radio = asyncio.Lock()     # one connection attempt at a time: they share the one WLAN
 
 
 def _wlan():
@@ -51,6 +52,11 @@ def scan():
 
 
 async def connect(name, password, timeout_ms=15000):
+    async with _radio:
+        return await _join(name, password, timeout_ms)
+
+
+async def _join(name, password, timeout_ms=15000):
     global status, ssid
     w = _wlan()
     w.active(True)
@@ -89,8 +95,11 @@ async def auto_connect(use_scan=True):
             return False
         order = [n for n in found if n in saved]
     for name in order:
-        if await connect(name, saved[name]):
-            return True
+        async with _radio:
+            if connected():             # another connect joined while this one waited
+                return True
+            if await _join(name, saved[name]):
+                return True
     status = "failed"
     return False
 

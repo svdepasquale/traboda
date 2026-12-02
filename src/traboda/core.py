@@ -347,7 +347,8 @@ class System:
         wait = 60
         while True:
             try:
-                if settings.get("wifi_auto") and settings.get("wifi") and not net.connected():
+                if self.app_name != "wifi" and settings.get("wifi_auto") and settings.get("wifi") \
+                        and not net.connected():        # the Wi-Fi app runs its own connects
                     if await net.auto_connect(use_scan=False):
                         wait = 60
                         if net.sync_time():

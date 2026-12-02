@@ -633,7 +633,7 @@ async def _connect(nav, ssid, secure):
                 return False
     while True:
         ok = await _wait_radio(nav, "Connessione a", ssid, net.connect(ssid, pw))
-        if ok:
+        if ok and net.ssid == ssid:                 # joined the network asked for
             net.remember(ssid, pw)
             await _joined(nav, ssid)
             return True
