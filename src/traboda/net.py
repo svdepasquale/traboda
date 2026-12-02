@@ -26,7 +26,7 @@ def connected():
 
 
 def ip():
-    return wlan.ifconfig()[0] if connected() else None
+    return wlan.ipconfig("addr4")[0] if connected() else None
 
 
 def rssi():

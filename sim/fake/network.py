@@ -60,8 +60,10 @@ class WLAN:
             return -52
         return STAT_GOT_IP if self.isconnected() else STAT_IDLE
 
-    def ifconfig(self, *a):
-        return ("192.0.2.42", "255.255.255.0", "192.0.2.1", "192.0.2.1")
+    def ipconfig(self, *a, **k):
+        if a and a[0] == "addr4":
+            return ("192.0.2.42", "255.255.255.0")
+        return None
 
     def config(self, *a, **k):
         if a and a[0] == "mac":
