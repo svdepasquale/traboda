@@ -114,32 +114,6 @@ class _Nav:
         return ev
 
 
-async def _toast(nav, msg, ms=1200):
-    """ui.toast, but the key that cuts it short is used up to its release instead of also
-    acting on the page underneath."""
-    ui.toast_draw(msg)
-    nav.show()
-    if not await nav.sleep_ms(ms, interruptible=True):
-        return
-    k = None
-    held = False
-    while True:
-        ev = await nav.event(timeout_ms=1000)
-        if ev is None or B.kind(ev) == nav.HOME:
-            return
-        kind = B.kind(ev)
-        if kind == nav.REDRAW:
-            continue
-        if k is None:
-            if kind == B.PRESS:
-                k = B.key(ev)
-        elif B.key(ev) == k:
-            if kind == B.LONG:
-                held = True
-            elif kind == B.CLICK or (kind == B.RELEASE and held):
-                return
-
-
 async def main(sys):
     nav = _Nav(sys)
     sel = 0
@@ -370,7 +344,7 @@ async def _time(nav):
             ui.toast_draw("Sincronizzazione…")
             nav.show()
             ok = net.sync_time()
-            await _toast(nav, "Ora sincronizzata" if ok else "Server dell'ora non raggiungibile")
+            await ui.toast(nav, "Ora sincronizzata" if ok else "Server dell'ora non raggiungibile")
         if nav.home:
             return
 
@@ -428,7 +402,7 @@ async def _set_clock(nav):
             return
         elif k == B.A and kind == B.CLICK:
             _apply_clock(nav.sys, v)
-            await _toast(nav, "Ora impostata", 900)
+            await ui.toast(nav, "Ora impostata", 900)
             return
         elif kind in (B.PRESS, B.REPEAT):
             if k in (B.LEFT, B.RIGHT):

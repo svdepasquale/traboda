@@ -377,32 +377,6 @@ class _Nav:
         return ev
 
 
-async def _toast(nav, msg, ms):
-    """ui.toast, but the key that cuts it short is used up to its release instead of also
-    acting on the screen underneath."""
-    ui.toast_draw(msg)
-    nav.show()
-    if not await nav.sleep_ms(ms, interruptible=True):
-        return
-    k = None
-    held = False
-    while True:
-        ev = await nav.event(timeout_ms=1000)
-        if ev is None or B.kind(ev) == nav.HOME:
-            return
-        kind = B.kind(ev)
-        if kind == nav.REDRAW:
-            continue
-        if k is None:
-            if kind == B.PRESS:
-                k = B.key(ev)
-        elif B.key(ev) == k:
-            if kind == B.LONG:
-                held = True
-            elif kind == B.CLICK or (kind == B.RELEASE and held):
-                return
-
-
 async def _pick_city(nav, place):
     names = [c[0] for c in CITIES]
     items = [ui.Item(n, "✓" if n == place["name"] else None, tag=i) for i, n in enumerate(names)]
@@ -453,7 +427,7 @@ async def main(sys):
             full = False
             seen = _state(nav)
         if note:
-            await _toast(nav, note, 1800)
+            await ui.toast(nav, note, 1800)
             note = None
             full = True
             if nav.home:
