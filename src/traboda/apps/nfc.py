@@ -587,6 +587,9 @@ async def write_flow(sys, reader, info, make_record, prompt, default):
     if res is None or res[1] != 0x00:
         await ui.dialog(sys, "Errore", "Tessera non più scrivibile.")
         return
+    if bytes(res[0]) != bytes.fromhex(info["uid"]):  # the size below comes from that read
+        await ui.dialog(sys, "Errore", "Non è la tessera letta: rileggila.")
+        return
     data = ndef_tlv(make_record(text))
     head = reader.read_block(0)
     cc = head[12:16] if head else None
