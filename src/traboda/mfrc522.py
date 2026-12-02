@@ -259,7 +259,7 @@ class MFRC522:
             buf[0] = mode
             buf[1] = block
             buf[2:8] = bytes(key)
-            buf[8:12] = bytes(uid[:4])
+            buf[8:12] = bytes(uid[-4:])           # the last four UID bytes (NXP AN10927 3.2.5)
             self._wreg(_COMMAND, _IDLE)
             self._wreg(_COMIRQ, 0x7F)
             self._wreg(_FIFOLEVEL, 0x80)
