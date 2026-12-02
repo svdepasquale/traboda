@@ -8,8 +8,9 @@ wait:800,key:A,wait:900,key:A,wait:400,key:play,wait:300,snap:serve_password,wai
 wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:down,key:A,wait:400,snap:salvate,key:A,wait:300,snap:opzioni,key:A,wait:400,snap:vuota
 # Disconnect after joining: auto-connect warning, then the toast (A on it must not act below).
 wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,snap:avviso,key:A,wait:300,snap:toast,key:A,wait:600,snap:root
-# Disconnect, then auto-connect switched back on with right: it joins the saved network again.
-wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,key:up,key:right,wait:3000,snap:riconnesso
+# Disconnect, then auto-connect switched back on with right: it joins the saved network again
+# (the dismissed toast takes a key that comes within 1 s, so up waits longer than that).
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:1500,key:up,key:right,wait:3000,snap:riconnesso
 # Not connected: Sincronizza ora asks for Wi-Fi; auto-connect toggled off with right.
 wait:800,key:up,key:A,wait:400,snap:serve_wifi,key:A,wait:300,key:up,key:right,wait:300,snap:auto_off
 # B held inside the password keyboard goes straight back to the launcher.
