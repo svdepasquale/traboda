@@ -58,7 +58,7 @@ class System:
             self.battery = power.battery_percent()
             self.charging = power.usb_connected()
         except Exception as e:  # noqa: BLE001
-            self.errors.append("battery: %s" % e)
+            self._err("battery: %s" % e)
         self.screen_on = True
         self.claim_media = False
         self.app_name = None
@@ -76,11 +76,19 @@ class System:
         self.hostlink = HostLink(self)
         self.sd_mounted = False
 
+    def _err(self, msg):
+        """Record a service fault for the home badge and @@INFO: a fault that repeats every
+        loop tick is stored once, and only the newest 20 are kept, so a persistent one cannot
+        fill the heap."""
+        if not self.errors or self.errors[-1] != msg:
+            self.errors.append(msg)
+        del self.errors[:-20]
+
     def _service(self, name, make):
         try:
             return make()
         except Exception as e:  # noqa: BLE001 - one broken part must not stop the OS
-            self.errors.append("%s: %s" % (name, e))
+            self._err("%s: %s" % (name, e))
             sys.print_exception(e)
             return None
 
@@ -292,9 +300,9 @@ class System:
                     try:
                         self.hostlink.handle(cmd)
                     except Exception as e:  # noqa: BLE001 - a malformed command must not end this task
-                        self.errors.append("hostlink %s: %s" % (cmd.partition(" ")[0], e))
+                        self._err("hostlink %s: %s" % (cmd.partition(" ")[0], e))
             except OSError as e:
-                self.errors.append("input: %s" % e)
+                self._err("input: %s" % e)
             await asyncio.sleep_ms(10)
 
     def screen_off(self):
@@ -315,7 +323,7 @@ class System:
                 try:
                     leds.tick()
                 except Exception as e:  # noqa: BLE001
-                    self.errors.append("leds: %s" % e)
+                    self._err("leds: %s" % e)
             await asyncio.sleep_ms(33)
 
     async def _status_task(self):
@@ -332,7 +340,7 @@ class System:
                     self._toast = None
                     self._redraw = True
             except Exception as e:  # noqa: BLE001
-                self.errors.append("status: %s" % e)
+                self._err("status: %s" % e)
             n += 1
             await asyncio.sleep_ms(500)
 
@@ -358,7 +366,7 @@ class System:
                 elif net.connected() and time.time() - net.last_sync > 6 * 3600:
                     net.sync_time()
             except Exception as e:  # noqa: BLE001 - the radio must not kill the service
-                self.errors.append("wifi: %s" % e)
+                self._err("wifi: %s" % e)
                 wait = min(600, wait * 2)
             for _ in range(wait):
                 if self._wifi_kick:
@@ -386,7 +394,7 @@ class System:
             os.mount(card, paths.SD)
             self.sd_mounted = True
         except Exception as e:  # noqa: BLE001 - no card, or not FAT
-            self.errors.append("sd: %s" % e)
+            self._err("sd: %s" % e)
         return self.sd_mounted
 
     # -- quick panel ----------------------------------------------------------------------
