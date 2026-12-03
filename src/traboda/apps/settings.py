@@ -656,7 +656,7 @@ def _info_rows(sys, fixed):
         wifi = (net.ssid or "connesso") + (" (%d dBm)" % rssi if rssi is not None else "")
     else:
         wifi = "non connesso"
-    return (
+    rows = (
         ("Traboda", "v" + VERSION, None, ui.TEXT),
         ("MicroPython", fixed["mp"], None, ui.TEXT),
         ("Processore", fixed["cpu"], None, ui.TEXT),
@@ -671,6 +671,9 @@ def _info_rows(sys, fixed):
         ("MAC", fixed["mac"], None, ui.TEXT),
         ("Retro-Go", fixed["retro"][0], None, fixed["retro"][1]),
     )
+    if settings.errors:                     # a save that failed left the old settings.json behind
+        rows += (("Salvataggio", settings.errors[-1], None, ui.ORANGE),)
+    return rows
 
 
 def _draw_info(rows, top):
