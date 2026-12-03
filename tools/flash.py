@@ -17,6 +17,9 @@ in Retro-Go. Retro-Go's apps (0x410000-0x740000) are never written.
 Usage: tools/flash.py [--download [TAG]] [--dist DIR] [--erase-fs] [--port PORT] [--force]
        tools/flash.py --backup FILE        read the whole 16 MB flash into FILE
        tools/flash.py --restore FILE --yes write a full backup back (the stock firmware)
+
+--restore checks the device the same way before writing: --force restores a badge whose
+flash was erased.
 """
 
 import argparse
@@ -95,6 +98,25 @@ def reboot(esptool):
                    capture_output=True)
 
 
+def check_badge(esptool, port, force):
+    """Reads the partition table on the device and stops when it is not a RomHack badge's:
+    another ESP32-S3 board on USB is left as it was. --force goes on anyway, for a badge
+    whose flash was erased. Returns the table read."""
+    with tempfile.TemporaryDirectory() as tmp:
+        current = os.path.join(tmp, "table.bin")
+        subprocess.run(esptool + ["--after", "no-reset", "read-flash", "0x8000", "0xc00", current],
+                       check=True)
+        on_device = read_table(current)
+    odd = [label for label in BADGE_PARTS if on_device.get(label) != EXPECTED[label]]
+    if odd and not force:
+        reboot(esptool)
+        sys.exit("the device on %s does not look like a RomHack badge (no %s where the badge "
+                 "keeps it): nothing written. Unplug other Espressif boards or pick the badge "
+                 "with --port; for a badge whose flash was erased, add --force"
+                 % (port, ", ".join(odd)))
+    return on_device
+
+
 def check_sums(folder):
     """When a release's SHA256SUMS sits next to the images, they must match it."""
     path = os.path.join(folder, "SHA256SUMS")
@@ -159,18 +181,20 @@ def main():
 
     if args.backup or args.restore:
         port = badge.find_port(args.port)
-        esptool = esptool_cmd() + ["--chip", "esp32s3", "--port", port, "--baud", "921600",
-                                   "--after", "watchdog-reset"]
+        esptool = esptool_cmd() + ["--chip", "esp32s3", "--port", port, "--baud", "921600"]
         if args.backup:
             if os.path.exists(args.backup):
                 sys.exit("%s already exists: keep it, and pick another name" % args.backup)
-            subprocess.run(esptool + ["read-flash", "0", "0x1000000", args.backup], check=True)
+            subprocess.run(esptool + ["--after", "watchdog-reset",
+                                      "read-flash", "0", "0x1000000", args.backup], check=True)
             return
         if os.path.getsize(args.restore) != 0x1000000:
             sys.exit("%s is not a 16 MB full-flash image" % args.restore)
         if not args.yes:
             sys.exit("this overwrites the whole badge, Traboda included: add --yes")
-        subprocess.run(esptool + ["write-flash", "0x0", args.restore], check=True)
+        check_badge(esptool, port, args.force)
+        subprocess.run(esptool + ["--after", "watchdog-reset",
+                                  "write-flash", "0x0", args.restore], check=True)
         return
 
     if args.download is not None:
@@ -193,18 +217,7 @@ def main():
     esptool = esptool_cmd() + ["--chip", "esp32s3", "--port", port, "--baud", "921600"]
 
     erase = []
-    with tempfile.TemporaryDirectory() as tmp:
-        current = os.path.join(tmp, "table.bin")
-        subprocess.run(esptool + ["--after", "no-reset", "read-flash", "0x8000", "0xc00", current],
-                       check=True)
-        on_device = read_table(current)
-    odd = [label for label in BADGE_PARTS if on_device.get(label) != EXPECTED[label]]
-    if odd and not args.force:
-        reboot(esptool)
-        sys.exit("the device on %s does not look like a RomHack badge (no %s where the badge "
-                 "keeps it): nothing written. Unplug other Espressif boards or pick the badge "
-                 "with --port; for a badge whose flash was erased, add --force"
-                 % (port, ", ".join(odd)))
+    on_device = check_badge(esptool, port, args.force)
     first = on_device.get("vfs") != EXPECTED["vfs"]
     if first:
         print("first install on this badge (no Traboda filesystem in its partition table): "

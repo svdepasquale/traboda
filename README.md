@@ -144,7 +144,8 @@ No backup? The official stock image restores the same way: download
 [firmware.bin](https://badge.romhack.io/firmware/firmware.bin) (16 MB) and run
 `python3 tools/flash.py --restore firmware.bin --yes`, or use the web flasher on
 [badge.romhack.io](https://badge.romhack.io). Only your own backup brings back your old
-settings.
+settings. Like any write, this checks that the device on USB is a RomHack badge: `--force`
+restores a badge whose flash was erased.
 
 ### If something goes wrong
 
