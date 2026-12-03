@@ -443,7 +443,15 @@ class _Pomodoro:
             self.work = not self.work
             self.end = time.ticks_add(self.end, self.phase_ms())
         _flash(sys, C_TURN)
+        # tone() is silent under a playing track (there is no mixer), so the chime pauses
+        # it for its duration and gives it back, as the alarm does.
+        a = sys.audio
+        resume = a.playing and not a.paused
+        if resume:
+            sys.player.play_pause()
         _play(sys, CHIME_WORK if self.work else CHIME_BREAK)
+        if resume and a.paused:
+            sys.player.play_pause()
 
     def hints(self, app):
         return (H_POMO_IDLE, H_POMO_RUN, H_POMO_PAUSE)[self.state]
