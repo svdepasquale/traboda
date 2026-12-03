@@ -45,7 +45,8 @@ jobs:
           persist-credentials: false
       - name: Build MicroPython (unix) and mpy-cross
         run: |
-          git clone --depth 1 -b v1.29.0 https://github.com/micropython/micropython.git firmware/.build/micropython
+          v=$(sed -n 's/^MPY_VERSION="\(.*\)"$/\1/p' firmware/build.sh)
+          git clone --depth 1 -b "$v" https://github.com/micropython/micropython.git firmware/.build/micropython
           make -C firmware/.build/micropython/mpy-cross -j"$(nproc)"
           make -C firmware/.build/micropython/ports/unix submodules
           make -C firmware/.build/micropython/ports/unix -j"$(nproc)"

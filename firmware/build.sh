@@ -14,6 +14,14 @@ if [ ! -d "$MPY_DIR/.git" ]; then
     git clone --depth 1 -b "$MPY_VERSION" https://github.com/micropython/micropython.git "$MPY_DIR"
 fi
 
+# A clone from an earlier run is reused: it must be the pinned tag, or the build
+# recompiles whatever the directory happens to hold.
+have=$(git -C "$MPY_DIR" describe --tags --exact-match 2>/dev/null || true)
+if [ "$have" != "$MPY_VERSION" ]; then
+    echo "error: $MPY_DIR is ${have:-not a tagged checkout}, want $MPY_VERSION: rm -rf it and rerun" >&2
+    exit 1
+fi
+
 # Patches are applied once; a patch that is already in reverses cleanly and is skipped.
 for patch in "$HERE"/patches/*.patch; do
     if git -C "$MPY_DIR" apply --check "$patch" 2>/dev/null; then
