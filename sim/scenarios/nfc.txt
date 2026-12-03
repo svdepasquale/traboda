@@ -1,23 +1,22 @@
-# smoke.py runs these with no env unless a line sets one (env: right after app:), so the
-# real driver reads 0 (no card): they exercise the idle screen, the empty archive and back
-# navigation. To drive a card by hand, set
-# TRABODA_NFC_FAKE=ntag215 (or =mclassic) before `micropython sim/run.py` (noted per line).
+# smoke.py runs these with no env unless a line sets one (env: right after app:): the lines
+# without it let the real driver read 0 (no card), so they exercise the idle screen, the
+# empty archive and back navigation; the lines with TRABODA_NFC_FAKE=ntag215 (or =mclassic)
+# run the fake reader, i.e. a card always on the reader. The same env drives
+# `micropython sim/run.py` by hand.
 # Idle scan screen, then the (empty) archive.
 app:nfc,wait:900,snap:idle,key:A,wait:500,snap:archivio_vuoto
 # Back out of the app to the launcher.
 app:nfc,wait:800,hold:A,wait:500,snap:home
-# NTAG215 result + NDEF, then the actions menu (TRABODA_NFC_FAKE=ntag215).
-app:nfc,wait:1000,snap:ntag,key:A,wait:400,snap:azioni
-# NTAG215 save to the archive (TRABODA_NFC_FAKE=ntag215; writes fs/nfc/<uid>.json).
-app:nfc,wait:1000,key:A,wait:400,key:A,wait:700,snap:salvato
-# NTAG215 write a URL: keyboard, confirm, write+verify (TRABODA_NFC_FAKE=ntag215).
-app:nfc,wait:1000,key:A,wait:300,key:down,wait:200,key:A,wait:400,snap:tastiera,key:play,wait:300,snap:conferma,key:A,wait:800,snap:scritto
-# The same write with the fake NTAG215 set here, so smoke runs it too: the tag on the reader
-# is the one read (same UID), so the write goes ahead and verifies.
+# NTAG215 result + NDEF, then the actions menu.
+app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,snap:ntag,key:A,wait:400,snap:azioni
+# NTAG215 save to the archive (writes fs/nfc/<uid>.json).
+app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,key:A,wait:400,key:A,wait:700,snap:salvato
+# NTAG215 write a URL: keyboard, confirm, write+verify. The tag on the reader is the one
+# read (same UID), so the write goes ahead and verifies.
 app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,key:A,wait:300,key:down,wait:200,key:A,wait:400,snap:tastiera,key:play,wait:300,snap:conferma,key:A,wait:800,snap:scritto
-# Same tag again, then back: the idle screen returns (debounced, TRABODA_NFC_FAKE=ntag215).
-app:nfc,wait:1000,hold:A,wait:700,snap:idle_debounce
-# MIFARE Classic 1K result: sector grid + block 0 (TRABODA_NFC_FAKE=mclassic).
-app:nfc,wait:1300,snap:mifare
+# Same tag again, then back: the idle screen returns (debounced).
+app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,hold:A,wait:700,snap:idle_debounce
+# MIFARE Classic 1K result: sector grid + block 0.
+app:nfc,env:TRABODA_NFC_FAKE=mclassic,wait:1300,snap:mifare
 # Archive browse (empty under smoke; with a prior save run's fs dir: open, view, delete).
 app:nfc,wait:800,key:A,wait:400,snap:archivio,key:A,wait:400,snap:dettaglio,key:A,wait:300,snap:elimina,key:A,wait:500,snap:vuoto
