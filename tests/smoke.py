@@ -5,8 +5,9 @@
 
 For each app in the launcher registry and each game, it runs the steps in
 sim/scenarios/<name>.txt (one steps string per line, # comments) or a default walk
-(open, move around, select, back), and fails on a Python traceback or an "Errore in"
-dialog. Screenshots land in a temporary folder (kept with --keep, for a look).
+(open, move around, select, back), and fails on a Python traceback, an "Errore in"
+dialog or a background-task fault (an "errors: [...]" line). Screenshots land in a
+temporary folder (kept with --keep, for a look).
 """
 
 import argparse
@@ -94,7 +95,8 @@ def main():
             r = subprocess.run([args.micropython, os.path.join(ROOT, "sim/run.py"), out, "@" + step_file],
                                capture_output=True, text=True, cwd=ROOT, timeout=300, env=env)
             text = r.stdout + r.stderr
-            bad = "Traceback" in text or "Errore in" in text or r.returncode != 0
+            bad = ("Traceback" in text or "Errore in" in text or r.returncode != 0
+                   or any(ln.startswith("errors:") for ln in text.splitlines()))
             if bad:
                 tail = "\n".join(text.strip().splitlines()[-12:])
                 failures.append("%s scenario %d:\n%s" % (name, n, tail))

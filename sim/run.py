@@ -127,7 +127,7 @@ async def scenario(system):
             key, _, value = arg.partition("=")
             os.putenv(key, value)
         else:
-            print("unknown step", step)
+            raise ValueError("unknown step %r" % step)
     if system.errors:
         print("errors:", system.errors)
 
