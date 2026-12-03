@@ -407,8 +407,12 @@ async def main(sys):
     while True:
         age = _age(cache) if cache else None
         due = force or age is None or age > STALE_S
+        # the GET blocks for as long as its timeout: a re-fetch on the clock waits for the
+        # screen to be awake and for the music to be silent, so it never starves the audio
+        music = sys.audio.playing and not sys.audio.paused
         if net.connected() and due and (force or tried is None or
-                                        time.ticks_diff(time.ticks_ms(), tried) > RETRY_MS):
+                                        (sys.screen_on and not music and
+                                         time.ticks_diff(time.ticks_ms(), tried) > RETRY_MS)):
             force = False
             _draw(nav, place, cache, None)
             if cache:
