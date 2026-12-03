@@ -19,9 +19,6 @@ ZONES = (tuple("UTC-%02d:00" % h for h in range(12, 0, -1))
          + ("UTC", "Europe/London", "UTC+01:00", "Europe/Rome", "UTC+02:00", "Europe/Athens")
          + tuple("UTC+%02d:00" % h for h in range(3, 15)))
 RETRO_PARTS = ("launcher", "retro-core", "prboom-go")
-FX_NAMES = {"solid": "Fisso", "breathe": "Respiro", "rainbow": "Arcobaleno", "wave": "Onda",
-            "comet": "Cometa", "scanner": "Scanner", "sparkle": "Scintille", "fire": "Fuoco",
-            "police": "Polizia", "vu": "VU meter"}           # as the Lights app names them
 
 icons.register("set_screen", (
     "................",
@@ -133,8 +130,9 @@ async def main(sys):
 
 
 def _main_items(sys):
+    from ..leds import EFFECT_NAMES
     fx = settings.get("led_effect")
-    leds = FX_NAMES.get(fx, fx) if settings.get("leds_on") else "spenti"
+    leds = EFFECT_NAMES.get(fx, fx) if settings.get("leds_on") else "spenti"
     wifi = net.ssid if net.connected() else "non connesso"
     return [
         ui.Item("Badge", gfx.ellipsize(settings.get("nickname"), 128), "badge", tag="badge"),
@@ -278,12 +276,12 @@ async def _leds(nav):
     if leds is None:
         await ui.dialog(nav, "LED", "I LED non rispondono su questo badge.")
         return
-    from ..leds import EFFECTS
+    from ..leds import EFFECT_NAMES, EFFECTS
     fx = [e for e in EFFECTS if e != "off"]
-    names = [FX_NAMES.get(e, e) for e in fx]
+    names = [EFFECT_NAMES.get(e, e) for e in fx]
     cur = settings.get("led_effect")
     items = [ui.Item("LED", settings.get("leds_on"), "lights", "toggle", tag="leds_on"),
-             ui.Item("Effetto", FX_NAMES.get(cur, cur), "lights", "choice", choices=names,
+             ui.Item("Effetto", EFFECT_NAMES.get(cur, cur), "lights", "choice", choices=names,
                      tag="led_effect"),
              ui.Item("Luminosità", settings.get("led_brightness"), "lights", "slider", step=5, lo=5,
                      tag="led_brightness"),

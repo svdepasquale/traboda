@@ -6,7 +6,7 @@ import time
 from .. import buttons as B
 from .. import gfx, icons, settings, ui
 from ..display import rgb
-from ..leds import EFFECTS, hsv
+from ..leds import EFFECT_NAMES, EFFECTS, hsv
 
 TITLE = "Luci"
 ICON = "lights"
@@ -20,9 +20,6 @@ PRESETS = (
 )
 CUSTOM = "Personalizzato"
 FX = tuple(e for e in EFFECTS if e != "off")
-FX_NAMES = {"solid": "Fisso", "breathe": "Respiro", "rainbow": "Arcobaleno", "wave": "Onda",
-            "comet": "Cometa", "scanner": "Scanner", "sparkle": "Scintille", "fire": "Fuoco",
-            "police": "Polizia", "vu": "VU meter"}
 NO_COLOR = ("rainbow", "scanner", "fire", "police", "vu")      # effects with their own colours
 SPEEDS = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
 ROWS = (("on", "LED accesi", "lights"), ("fx", "Effetto", "fx"), ("color", "Colore", "palette"),
@@ -292,7 +289,7 @@ class Studio:
         if key == "on":
             return "ON" if self.on else "OFF"
         if key == "fx":
-            return FX_NAMES.get(self.fx, self.fx)
+            return EFFECT_NAMES.get(self.fx, self.fx)
         if key == "color":
             return _preset(self.color) or CUSTOM
         if key == "level":
