@@ -48,8 +48,10 @@ def scenarios(name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--micropython", default=shutil.which("micropython") or "micropython")
-    ap.add_argument("--mpy-cross", default=os.path.join(
-        ROOT, "firmware/.build/micropython/mpy-cross/build/mpy-cross"))
+    # the mpy-cross of the firmware build when it exists, else the one on the PATH
+    mpy_cross = os.path.join(ROOT, "firmware/.build/micropython/mpy-cross/build/mpy-cross")
+    ap.add_argument("--mpy-cross", default=mpy_cross if os.path.exists(mpy_cross)
+                    else shutil.which("mpy-cross") or mpy_cross)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     failures = []
