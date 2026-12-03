@@ -439,9 +439,7 @@ async def _delete(sys, path, name):
     except OSError as e:
         await ui.dialog(sys, "Elimina", "Impossibile eliminare: %s." % _why(e))
         return False
-    if path in p.queue:                     # or the queue stops at the missing track
-        p.queue = [t for t in p.queue if t != path]
-        p.index = p.queue.index(cur) if cur in p.queue else -1
+    p.remove(path)                          # or the queue stops at the missing track
     if critical and name == "settings.json":
         settings.load()                     # or the next save writes the old values back
     return True

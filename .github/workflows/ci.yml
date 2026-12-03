@@ -50,6 +50,8 @@ jobs:
           make -C firmware/.build/micropython/mpy-cross -j"$(nproc)"
           make -C firmware/.build/micropython/ports/unix submodules
           make -C firmware/.build/micropython/ports/unix -j"$(nproc)"
+      - name: Shuffle and repeat rule
+        run: python3 tests/shuffle_round.py
       - name: Smoke tests
         run: python3 tests/smoke.py --micropython firmware/.build/micropython/ports/unix/build-standard/micropython
 

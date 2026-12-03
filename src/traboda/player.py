@@ -15,10 +15,38 @@ def title_of(path):
 
 
 class Player:
+    """The music queue. next(), prev() and a track's end act only on a loaded queue: every
+    caller checks `loaded` first.
+
+    Shuffle plays in rounds. A round gives every track in the queue one turn, in random
+    order. `played` holds the tracks the round has moved on from; the track playing is
+    having its turn.
+    - next, by key or at a track's end, picks at random among the tracks still to play,
+      never the one playing. When none is left: at a track's end with repeat off the music
+      stops and the last track stays loaded (play starts it again, and its end stops
+      again); on a key, or with repeat on, a new round starts, in which every track has a
+      turn and the first is not the one just heard.
+    - prev within 3 s of a track's start, or with the music stopped, goes to the track
+      before it in the queue. With shuffle on, the track left counts as played, and the
+      track reached has its turn now, even if it already had one. After 3 s it starts the
+      track again and the round does not change.
+    - load() starts a new round from the track it plays.
+    - With shuffle off, next and prev go through the queue in order (prev from the first
+      track goes to the last), and a move forgets the round: turning shuffle on starts one
+      from the track playing then. Turning shuffle off and on with no move in between,
+      pause, play, stop and the stop at the end of the queue keep the round.
+    - Repeat matters only when a round, or with shuffle off the queue, runs out.
+    - remove() drops a deleted track; the others keep their turns. Removing the track
+      playing unloads the queue.
+    - With one track, shuffle changes nothing: next starts it again, and its end starts
+      it again with repeat on or stops the music with repeat off.
+    """
+
     def __init__(self, audio):
         self.audio = audio
         self.queue = []
         self.index = -1
+        self.played = set()        # tracks the shuffle round has moved on from
         self.shuffle = settings.get("shuffle")
         self.repeat = settings.get("repeat")
 
@@ -33,6 +61,7 @@ class Player:
     def load(self, tracks, start=0):
         self.queue = list(tracks)
         self.index = start if self.queue else -1
+        self.played = set()
         if self.loaded:
             self.audio.play(self.current)
 
@@ -48,10 +77,15 @@ class Player:
         if not self.queue:
             return
         if self.shuffle and len(self.queue) > 1:
-            i = self.index
-            while i == self.index:
-                i = random.randrange(len(self.queue))
-            self.index = i
+            self.played.add(self.index)           # the track left has had its turn
+            left = [i for i in range(len(self.queue)) if i not in self.played]
+            if not left:                          # every track has had its turn
+                if auto and not self.repeat:
+                    self.audio.stop()
+                    return
+                self.played = set()               # a new round: every track has a turn again,
+                left = [i for i in range(len(self.queue)) if i != self.index]   # none back to back
+            self.index = left[random.randrange(len(left))]
         elif self.index + 1 < len(self.queue):
             self.index += 1
         elif self.repeat or not auto:
@@ -59,6 +93,8 @@ class Player:
         else:
             self.audio.stop()
             return
+        if not self.shuffle:
+            self.played = set()                   # shuffle starts its round from the track playing
         self.audio.play(self.current)
 
     def prev(self):
@@ -67,8 +103,19 @@ class Player:
         if self.audio.playing and self.audio.elapsed > 3:
             self.audio.play(self.current)          # restart the track, like a tape deck
             return
+        if self.shuffle:
+            self.played.add(self.index)           # the track left has had its turn, as in next()
+        else:
+            self.played = set()                   # as a sequential next()
         self.index = (self.index - 1) % len(self.queue)
         self.audio.play(self.current)
+
+    def remove(self, path):
+        """Drops a deleted file from the queue; the other tracks keep their turns."""
+        keep = [i for i, t in enumerate(self.queue) if t != path]
+        self.queue = [self.queue[i] for i in keep]
+        self.played = {k for k, i in enumerate(keep) if i in self.played}
+        self.index = keep.index(self.index) if self.index in keep else -1
 
     def stop(self):
         self.audio.stop()

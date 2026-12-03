@@ -106,7 +106,8 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
   `set_volume(0..100)`, `.volume`, `play(path)` (16-bit PCM WAV), `toggle()`, `stop()`,
   `.playing .paused .elapsed .duration .levels (l, r) .error`.
 * `sys.player`: the music queue: `load(paths, start)`, `play_pause()`, `next()`,
-  `prev()`, `.queue .index .current .loaded .shuffle .repeat`.
+  `prev()`, `remove(path)` (a deleted file), `.queue .index .current .loaded .shuffle
+  .repeat`. Shuffle and repeat follow the rule in `Player`'s docstring.
 * `sys.leds` (may be None if the LEDs failed): `set_effect(name, color=None)` with names
   in `leds.EFFECTS`, `.color`, `.level` (0..1), `.speed`, `flash(color, ms)`,
   `.progress` (0..1 fills the strip; set None to release). To draw the LEDs yourself:
