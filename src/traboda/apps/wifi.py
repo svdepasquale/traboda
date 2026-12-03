@@ -627,10 +627,10 @@ async def _connect(nav, ssid, secure):
     pw = _saved().get(ssid)
     if pw is None:
         pw = ""
-        if secure:
-            pw = await _password(nav, ssid)
-            if pw is None:
-                return False
+    if secure and not pw:                      # saved while open, or never saved
+        pw = await _password(nav, ssid)
+        if pw is None:
+            return False
     while True:
         ok = await _wait_radio(nav, "Connessione a", ssid, net.connect(ssid, pw))
         if ok and net.ssid == ssid:                 # joined the network asked for
@@ -644,7 +644,7 @@ async def _connect(nav, ssid, secure):
         msg = "Password errata o rete troppo lontana." if pw else "La rete non risponde."
         if await ui.dialog(nav, "Connessione fallita", msg, ("Riprova", "Annulla")) != 0:
             return False
-        if pw:
+        if pw or secure:
             pw = await _password(nav, ssid, pw)
             if pw is None:
                 return False
@@ -677,7 +677,8 @@ async def _saved_screen(nav):
                 net.forget(it.tag)
             continue
         c = await ui.dialog(nav, name, "Rete salvata", ("Connetti", "Dimentica"))
-        if c == 0 and await _connect(nav, it.tag, True):
+        # a saved network is secure when a password is known for it
+        if c == 0 and await _connect(nav, it.tag, bool(_saved().get(it.tag))):
             return None
         if c == 1:
             net.forget(it.tag)
