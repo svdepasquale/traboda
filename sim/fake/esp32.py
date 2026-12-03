@@ -15,7 +15,6 @@ class Partition:
         (1, 129, 0x742000, 0x200000, "data"), (1, 129, 0x942000, 0x6BE000, "vfs"),
     )
     booted = "factory"
-    next_boot = None
 
     def __init__(self, id):
         if id in (0, 1):
@@ -34,10 +33,7 @@ class Partition:
         return out
 
     def set_boot(self):
-        Partition.next_boot = self._info[4]
-
-    def get_next_update(self):
-        return self
+        pass            # no otadata in the simulator: the partition stays the running one
 
 
 def wake_on_ext0(pin, level):

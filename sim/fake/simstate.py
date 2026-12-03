@@ -4,7 +4,6 @@
 keys = 0
 GPIO0_KEY = 1 << 8          # buttons.NEXT: the fast-forward key is GPIO0 on the badge
 int_pending = False
-expander_out = bytearray(2)
 leds = [(0, 0, 0)] * 22     # chain order, as written
 battery_volts = 4.05
 usb = True

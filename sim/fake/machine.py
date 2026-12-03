@@ -8,21 +8,15 @@ import simstate as state
 
 IN = 1
 OUT = 2
-OPEN_DRAIN = 3
 PULL_UP = 1
 PULL_DOWN = 2
-IRQ_FALLING = 1
-IRQ_RISING = 2
 
 
 class Pin:
     IN = IN
     OUT = OUT
-    OPEN_DRAIN = OPEN_DRAIN
     PULL_UP = PULL_UP
     PULL_DOWN = PULL_DOWN
-    IRQ_FALLING = IRQ_FALLING
-    IRQ_RISING = IRQ_RISING
 
     def __init__(self, id, mode=None, pull=None, value=None, hold=None):
         self.id = id
@@ -38,12 +32,6 @@ class Pin:
         self._value = v
 
     __call__ = value
-
-    def irq(self, *a, **k):
-        return None
-
-    def init(self, *a, **k):
-        pass
 
 
 class PWM:
@@ -83,8 +71,6 @@ class _AW9523:
 
     def write(self, reg, value):
         self.regs[reg] = value
-        if reg in (2, 3):
-            state.expander_out[reg - 2] = value
 
 
 class _ES8156:

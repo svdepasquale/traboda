@@ -2,11 +2,8 @@
 
 import time
 
-STAT_IDLE = 0
-STAT_CONNECTING = 1
+STAT_IDLE = 1000
 STAT_GOT_IP = 1010
-AUTH_OPEN = 0
-AUTH_WPA2_PSK = 3
 
 _NETS = (
     (b"CasaMia", b"\x11\x22\x33\x44\x55\x66", 6, -48, 3, False),

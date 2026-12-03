@@ -4,7 +4,6 @@ import json
 
 FIXTURES = {
     "open-meteo": "weather.json",
-    "hacker-news": "hn.json",
 }
 
 

@@ -12,16 +12,6 @@ _ADS = (
 )
 
 
-class UUID:
-    def __init__(self, v):
-        self.v = v
-
-
-FLAG_READ = 2
-FLAG_WRITE = 8
-FLAG_NOTIFY = 16
-
-
 class BLE:
     def __init__(self):
         self._active = False
@@ -48,13 +38,4 @@ class BLE:
         self._irq(_IRQ_SCAN_DONE, ())
 
     def gap_advertise(self, interval_us, adv_data=None, **k):
-        pass
-
-    def gatts_register_services(self, services):
-        return tuple(tuple(range(len(s[1]))) for s in services)
-
-    def gatts_write(self, *a):
-        pass
-
-    def gatts_notify(self, *a):
         pass
