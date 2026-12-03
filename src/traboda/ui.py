@@ -295,6 +295,15 @@ _SPECIAL = ("aA", "#!", "spazio", "canc", "OK")
 async def keyboard(sys, title, text="", secret=False, max_len=64):
     """Text entry with the D-pad. Returns the string, or None when cancelled.
     A types, B deletes (or cancels when empty), play = OK."""
+    owner = getattr(sys, "sys", sys)      # the nav wrappers only forward reads
+    claim, owner.claim_media = owner.claim_media, True    # play/prev/next raw, not the player's
+    try:
+        return await _keyboard(sys, title, text, secret, max_len)
+    finally:
+        owner.claim_media = claim
+
+
+async def _keyboard(sys, title, text, secret, max_len):
     page = 0
     row, col = 1, 0
     show_secret = False
@@ -323,7 +332,7 @@ async def keyboard(sys, title, text="", secret=False, max_len=64):
                     gfx.round_rect(x, ky + 4 * 26, bw, 23, 5, ACCENT if on else PANEL)
                     gfx.text(label, x + bw // 2, ky + 4 * 26 + 4, WHITE if on else DIM, align=1)
                     x += bw + 4
-        footer([("A", "Scrivi"), ("B", "Canc"), ("►", "OK")])
+        footer([("A", "Scrivi"), ("B", "Canc"), ("►‖", "OK")])
         sys.show()
         ev = await sys.event()
         if ev is None:
@@ -336,6 +345,11 @@ async def keyboard(sys, title, text="", secret=False, max_len=64):
                 text = text[:-1]
                 continue
             return None
+        if kind == B.CLICK and k == B.PLAY:
+            return text
+        if kind == B.CLICK and k == B.NEXT and secret:
+            show_secret = not show_secret
+            continue
         if k == B.A and kind == B.CLICK:
             kind = B.PRESS          # typing happens on the click below
         elif k == B.A or kind not in (B.PRESS, B.REPEAT):
@@ -351,10 +365,6 @@ async def keyboard(sys, title, text="", secret=False, max_len=64):
             col = (col - 1) % ncols
         elif k == B.RIGHT:
             col = (col + 1) % ncols
-        elif k == B.PLAY:
-            return text
-        elif k == B.NEXT and secret:
-            show_secret = not show_secret
         elif k == B.A:
             if row < 4:
                 if len(text) < max_len:
