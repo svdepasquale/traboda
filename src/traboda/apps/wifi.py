@@ -113,34 +113,10 @@ class _Nav:
         return ev
 
 
-async def _linger(nav, ms):
-    """Waits ms; a key cuts it short and is used up to its release, so that it does not
-    also act on the screen underneath."""
-    if not await nav.sleep_ms(ms, interruptible=True):
-        return
-    k = None
-    held = False
-    while True:
-        ev = await nav.event(timeout_ms=1000)
-        if ev is None or B.kind(ev) == nav.HOME:
-            return
-        kind = B.kind(ev)
-        if kind == nav.REDRAW:
-            continue
-        if k is None:
-            if kind == B.PRESS:
-                k = B.key(ev)
-        elif B.key(ev) == k:
-            if kind == B.LONG:
-                held = True
-            elif kind == B.CLICK or (kind == B.RELEASE and held):
-                return
-
-
 async def _toast(nav, msg, ms=1500):
-    ui.toast_draw(msg)
-    nav.show()
-    await _linger(nav, ms)
+    """ui.toast for 1.5 s: the key that cuts it short is used up to its release, the next
+    one reaches the screen underneath."""
+    await ui.toast(nav, msg, ms)
 
 
 # -- small drawing helpers ---------------------------------------------------------------
@@ -608,7 +584,7 @@ async def _joined(nav, ssid):
     synced = net.sync_time()
     _joined_screen(nav, ssid, synced)
     nav.notify("Connesso a " + ssid)
-    await _linger(nav, 1500)
+    await nav.sleep_ms(1500, interruptible=True)
 
 
 async def _password(nav, ssid, text=""):
