@@ -14,6 +14,8 @@ wait:800,key:up,key:up,key:up,key:up,key:up,key:A,wait:400,key:left,key:play,wai
 wait:800,key:up,key:up,key:up,key:up,key:A,wait:600,snap:info,key:right,wait:300,snap:info2
 # Riavvia: the dialog defaults to Annulla.
 wait:800,key:up,key:up,key:up,key:A,wait:300,snap:riavvia,key:A,wait:300,snap:annullato
+# Riavvia dialog, play held: the quick panel covers the screen, B closes it, the box is left on a clean background.
+wait:800,key:up,key:up,key:up,key:A,wait:300,hold:play,wait:400,snap:riavvia_panel,key:B,wait:300,snap:riavvia_clean
 # Ripristina: the dialog, cancelled with A held.
 wait:800,key:up,key:A,wait:300,snap:ripristina,hold:A,wait:300,snap:annullato
 # Standby (deep sleep is a SystemExit in the simulator, so the screen comes back).

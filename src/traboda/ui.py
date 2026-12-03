@@ -270,6 +270,15 @@ async def dialog(sys, title, message, options=("OK",), accent=ACCENT):
         if ev is None:
             continue
         k, kind = B.key(ev), B.kind(ev)
+        if kind == sys.REDRAW:
+            # only the quick panel has repainted the whole screen; the other redraw
+            # sources leave the caller's screen around the box untouched
+            owner = getattr(sys, "sys", sys)
+            if getattr(owner, "panel_shown", False):
+                owner.panel_shown = False
+                gfx.clear(BG)
+                statusbar(sys)
+            continue
         if sys.is_back(ev):
             return None
         if k == B.A and kind == B.CLICK:

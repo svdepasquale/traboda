@@ -67,6 +67,7 @@ class System:
         self._swallow = 0            # keys pressed to wake the screen
         self._redraw = False
         self._quick = False
+        self.panel_shown = False        # the quick panel painted over the app screen
         self._toast = None
         self._home = False           # HOME latched until the app returns
         self._wifi_kick = False
@@ -208,9 +209,11 @@ class System:
             if self._quick:
                 self._quick = False
                 await self.quick_panel()
+                self.panel_shown = True   # the screen around any dialog is now the panel's
                 return REDRAW << 4
             if self._redraw:
                 self._redraw = False
+                self.panel_shown = False  # a toast or a transport tap repaints nothing outside
                 return REDRAW << 4
             ev = self._next_event()
             if ev is not None:
