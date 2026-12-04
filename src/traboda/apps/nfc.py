@@ -1,11 +1,12 @@
 """NFC: read a card held to the reader, show what it is, dump NDEF / sectors, write
 NTAG/Ultralight tags and keep an archive of dumps on the badge.
 
-The reader lives on the display's SPI bus and is held in power-down until the app runs
-(power.rfid). The idle screen polls a few times a second, yielding between polls so the
-UI stays live and back works, and parks the reader (power.rfid off) while the screen
-sleeps so a dark badge neither keeps the RF field up nor reads cards. READER_FACTORY
-lets the simulator inject a fake reader.
+The reader lives on the display's SPI bus and is held in power-down (power.rfid) except
+while the idle screen polls and while a write runs. The idle screen polls a few times a
+second, yielding between polls so the UI stays live and back works; it parks the reader
+while the screen sleeps and before it opens the result screen or the archive, so neither
+a dark badge nor one left on another screen keeps the RF field up. READER_FACTORY lets
+the simulator inject a fake reader.
 """
 
 import asyncio
@@ -51,6 +52,14 @@ def _open_reader(sys):
     reader = MFRC522(board.spi(), board.RFID_CS)
     reader.init()
     return reader
+
+
+def _park(sys):
+    """Hard power-down of the reader: RF field off until power.rfid(True) and init()."""
+    try:
+        sys.power.rfid(False)
+    except Exception:  # noqa: BLE001 - powering the reader is best effort
+        pass
 
 
 def _poll(reader):
@@ -458,28 +467,29 @@ async def _idle_loop(sys, reader):
     frame = 0
     full = True
     powered = reader is not None
+    slept = False
     while True:
         if not sys.screen_on:               # screen asleep: drop the RF field, stop polling
             if powered:
-                try:
-                    sys.power.rfid(False)
-                except Exception:  # noqa: BLE001
-                    pass
+                _park(sys)
                 powered = False
+            slept = True
             ev = await sys.event(timeout_ms=500)
             if ev is not None and sys.is_back(ev):
                 return
             full = True                     # redraw once the screen comes back
             continue
-        if reader is not None and not powered:   # woke up: bring the reader back
+        if reader is not None and not powered:   # back from sleep or another screen
             try:
                 sys.power.rfid(True)
                 reader.init()
                 powered = True
             except Exception:  # noqa: BLE001
                 powered = False
-            last_uid = None
-            empty = 0
+            if slept:                       # a card held through a sleep is read again;
+                last_uid = None             # one left on the reader after its result
+                empty = 0                   # screen is not
+                slept = False
         if full:
             _draw_idle_static(sys, reader)
             sys.show()
@@ -501,6 +511,8 @@ async def _idle_loop(sys, reader):
                     _beep_flash(sys)
                     info = await read_card(sys, reader, uid, sak, atqa)
                     reader.halt()
+                    _park(sys)
+                    powered = False
                     if await result_screen(sys, reader, info):
                         return
                     last_uid = uid
@@ -515,6 +527,9 @@ async def _idle_loop(sys, reader):
         elif sys.is_back(ev):
             return
         elif k == B.A and knd == B.CLICK:
+            if powered:
+                _park(sys)
+                powered = False
             if await archive(sys):
                 return
             full = True
@@ -580,25 +595,37 @@ async def write_flow(sys, reader, info, make_record, prompt, default):
                        ("Scrivi", "Annulla")) != 0:
         return
     _draw_loading(sys, "Scrittura")
+    try:                                # the reader is parked outside the idle screen
+        try:
+            sys.power.rfid(True)
+        except Exception:  # noqa: BLE001 - powering the reader is best effort
+            pass
+        reader.init()
+        err = await _write(sys, reader, info, ndef_tlv(make_record(text)), text)
+    finally:
+        _park(sys)
+    if err is None:
+        await ui.toast(sys, "Scritto e verificato ✓", 1300, ui.GREEN)
+    else:
+        await ui.dialog(sys, err[0], err[1])
+
+
+async def _write(sys, reader, info, data, text):
+    """Write data (an NDEF TLV) to the tag info was read from and verify it. Returns None
+    on success, else the (title, message) of the error dialog."""
     if reader.request() is None:
-        await ui.dialog(sys, "Errore", "Tessera rimossa dal lettore.")
-        return
+        return "Errore", "Tessera rimossa dal lettore."
     res = reader.select()
     if res is None or res[1] != 0x00:
-        await ui.dialog(sys, "Errore", "Tessera non più scrivibile.")
-        return
+        return "Errore", "Tessera non più scrivibile."
     if bytes(res[0]) != bytes.fromhex(info["uid"]):  # the size below comes from that read
-        await ui.dialog(sys, "Errore", "Non è la tessera letta: rileggila.")
-        return
-    data = ndef_tlv(make_record(text))
+        return "Errore", "Non è la tessera letta: rileggila."
     head = reader.read_block(0)
     cc = head[12:16] if head else None
     gv = bytes.fromhex(info["ver"]) if info.get("ver") else None
     room = ul_capacity(cc, gv)
     if len(data) > room:                             # past it are config and lock pages
-        await ui.dialog(sys, "Troppo lungo",
-                        "La tessera ha %d byte, ne servono %d." % (room, len(data)))
-        return
+        return "Troppo lungo", "La tessera ha %d byte, ne servono %d." % (room, len(data))
     ok = True
     page = 4
     for off in range(0, len(data), 4):
@@ -614,11 +641,10 @@ async def write_flow(sys, reader, info, make_record, prompt, default):
         reader.ul_write(3, bytes((0xE1, 0x10, room // 8, 0x00)))   # one-time programmable
     recs = await _verify(sys, reader, text) if ok else None
     reader.halt()
-    if recs is not None:
-        info["records"] = [describe_record(r) for r in recs]
-        await ui.toast(sys, "Scritto e verificato ✓", 1300, ui.GREEN)
-    else:
-        await ui.dialog(sys, "Errore", "Scrittura non riuscita o non verificata.")
+    if recs is None:
+        return "Errore", "Scrittura non riuscita o non verificata."
+    info["records"] = [describe_record(r) for r in recs]
+    return None
 
 
 async def _verify(sys, reader, text):
@@ -730,9 +756,6 @@ async def main(sys):
             reader = None
         await _idle_loop(sys, reader)
     finally:
-        try:
-            sys.power.rfid(False)
-        except Exception:  # noqa: BLE001
-            pass
+        _park(sys)
         if sys.leds:
             sys.leds.set_effect(settings.get("led_effect") if settings.get("leds_on") else "off")
