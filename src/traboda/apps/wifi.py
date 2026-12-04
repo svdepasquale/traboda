@@ -618,12 +618,19 @@ async def _connect(nav, ssid, secure):
         ui.header(nav, TITLE, ICON)
         ui.footer([])
         msg = "Password errata o rete troppo lontana." if pw else "La rete non risponde."
-        if await ui.dialog(nav, "Connessione fallita", msg, ("Riprova", "Annulla")) != 0:
-            return False
         if pw or secure:
-            pw = await _password(nav, ssid, pw)
-            if pw is None:
+            if await ui.dialog(nav, "Connessione fallita", msg, ("Riprova", "Annulla")) != 0:
                 return False
+            pw = await _password(nav, ssid, pw)
+        else:                                  # open, or saved open and now protected
+            c = await ui.dialog(nav, "Connessione fallita", msg,
+                                ("Riprova", "Password", "Annulla"))
+            if c == 1:
+                pw = await _password(nav, ssid)
+            elif c != 0:
+                return False
+        if pw is None:
+            return False
 
 
 # -- saved networks ----------------------------------------------------------------------
