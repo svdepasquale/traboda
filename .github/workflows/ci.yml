@@ -56,6 +56,8 @@ jobs:
         run: python3 tests/nfc_field.py
       - name: NFC tag capacity, NDEF TLVs and writes
         run: python3 tests/nfc_ndef.py
+      - name: NFC reader CRC check
+        run: python3 tests/mfrc522_crc.py
       - name: Smoke tests
         run: python3 tests/smoke.py --micropython firmware/.build/micropython/ports/unix/build-standard/micropython
 

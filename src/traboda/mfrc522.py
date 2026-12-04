@@ -195,6 +195,17 @@ class MFRC522:
         self._wreg(_COMMAND, _IDLE)
         return bytes((self._rreg(_CRCRESULT_L), self._rreg(_CRCRESULT_H)))
 
+    def _strip_crc(self, resp, n):
+        """resp[:n] when the reply is n data bytes followed by their CRC_A, else None. The
+        receiver leaves the CRC in the FIFO unchecked (RxModeReg.RxCRCEn off), and parity
+        misses an even number of flipped bits in a byte, so a reply is only data once its
+        CRC matches. Runs after _transceive has emptied the FIFO."""
+        if resp is None or len(resp) < n + 2:
+            return None
+        if self._crc(resp[:n]) != bytes(resp[n:n + 2]):
+            return None
+        return resp[:n]
+
     # -- activation (public: each locks the bus once) --------------------------------------
 
     def request(self, cmd=WUPA):
@@ -286,16 +297,17 @@ class MFRC522:
     # -- read / write ----------------------------------------------------------------------
 
     def read_block(self, block):
-        """READ (0x30): 16 bytes. For Classic this needs a prior auth of the block's sector;
-        for Ultralight/NTAG it returns four pages starting at `block`."""
+        """READ (0x30): 16 bytes, or None when no reply comes or its CRC_A does not match.
+        For Classic this needs a prior auth of the block's sector; for Ultralight/NTAG it
+        returns four pages starting at `block`."""
         self._lock()
         try:
             frame = bytearray((_READ, block))
             frame += self._crc(frame)
             resp, _ = self._transceive(bytes(frame), 0, 40)
+            return self._strip_crc(resp, 16)
         finally:
             self._unlock()
-        return resp[:16] if resp and len(resp) >= 16 else None
 
     def ul_write(self, page, data):
         """Ultralight/NTAG WRITE (0xA2): one 4-byte page. Returns True on the 4-bit ACK."""
@@ -310,12 +322,13 @@ class MFRC522:
         return resp is not None and len(resp) >= 1 and (resp[0] & 0x0F) == 0x0A
 
     def get_version(self):
-        """NTAG/Ultralight-EV1 GET_VERSION (0x60): 8 bytes, or None when unsupported."""
+        """NTAG/Ultralight-EV1 GET_VERSION (0x60): 8 bytes, or None when unsupported or when
+        the reply's CRC_A does not match."""
         self._lock()
         try:
             frame = bytearray((_GET_VERSION,))
             frame += self._crc(frame)
             resp, _ = self._transceive(bytes(frame), 0, 40)
+            return self._strip_crc(resp, 8)
         finally:
             self._unlock()
-        return resp[:8] if resp and len(resp) >= 8 else None
