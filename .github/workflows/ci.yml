@@ -58,6 +58,8 @@ jobs:
         run: python3 tests/nfc_ndef.py
       - name: NFC reader CRC check
         run: python3 tests/mfrc522_crc.py
+      - name: Wi-Fi joins the radio refuses
+        run: python3 tests/net_join.py
       - name: Smoke tests
         run: python3 tests/smoke.py --micropython firmware/.build/micropython/ports/unix/build-standard/micropython
 

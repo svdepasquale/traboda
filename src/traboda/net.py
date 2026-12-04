@@ -60,11 +60,15 @@ async def _join(name, password, timeout_ms=15000):
     global status, ssid
     w = _wlan()
     w.active(True)
-    if w.isconnected():
-        w.disconnect()
+    w.disconnect()      # also stops the reconnect MicroPython keeps running after a drop
     status = "connecting"
     ssid = name
-    w.connect(name, password)
+    try:
+        w.connect(name, password)
+    except OSError:     # e.g. "Wifi Internal State Error": the radio refused the config
+        status = "failed"
+        w.disconnect()
+        raise
     t0 = time.ticks_ms()
     while not w.isconnected():
         if time.ticks_diff(time.ticks_ms(), t0) > timeout_ms:
@@ -98,7 +102,11 @@ async def auto_connect(use_scan=True):
         async with _radio:
             if connected():             # another connect joined while this one waited
                 return True
-            if await _join(name, saved[name]):
+            try:
+                ok = await _join(name, saved[name])
+            except OSError:             # a radio error fails this network, not the rest
+                ok = False
+            if ok:
                 return True
     status = "failed"
     return False
