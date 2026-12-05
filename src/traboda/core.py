@@ -468,6 +468,10 @@ class System:
             mod = __import__(modname, None, None, ("main",))
             self.claim_media = getattr(mod, "MEDIA_KEYS", False)
             self.buttons.clear()
+            # the dropped queue can drop the RELEASE that clears a key's long-press mark, or
+            # the one that ends a wake-up swallow: only a key still down keeps its mark.
+            self._held_long &= self.buttons.state
+            self._swallow &= self.buttons.state
             await mod.main(self)
         except Exception as e:  # noqa: BLE001 - report, then back to the launcher
             sys.print_exception(e)

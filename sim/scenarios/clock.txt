@@ -18,3 +18,6 @@ wait:800,key:left,key:A,wait:300,key:A,wait:300,snap:sospeso,hold:A,wait:500,sna
 wait:300,app:music,wait:800,key:A,wait:300,hold:B,wait:500,app:clock,wait:800,key:right,wait:200,down:down,wait:2600,up:down,wait:200,key:A,wait:6000,snap:allarme_musica,key:play,wait:400,snap:ripresa
 # Pomodoro over a playing track: a manual skip (down) changes the phase and the track keeps playing.
 wait:300,app:music,wait:800,key:A,wait:300,hold:B,wait:500,app:clock,wait:800,key:left,wait:200,key:A,wait:600,key:down,wait:300,snap:pomodoro_musica
+# A held A that leaves the app does not eat the A tap right after: the launcher opens what its
+# cursor is on.
+app:clock,wait:800,hold:A,wait:500,key:A,wait:800,snap:walkman
