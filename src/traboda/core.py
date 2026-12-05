@@ -472,6 +472,8 @@ class System:
         except Exception as e:  # noqa: BLE001 - report, then back to the launcher
             sys.print_exception(e)
             self.claim_media = False
+            self._err("%s: %s" % (name, e))
+            self._home = False    # a crash while leaving must still be read
             await ui.dialog(self, "Errore in %s" % name, "%s: %s" % (type(e).__name__, e))
         finally:
             self.claim_media = False
