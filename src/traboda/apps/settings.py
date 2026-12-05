@@ -241,7 +241,7 @@ async def _screen(nav):
             settings.set("sleep_after", secs[names.index(it.value)], False)
 
     await _page(nav, "Schermo", "set_screen", items, changed, {
-        "brightness": "Si regola anche dal pannello rapido: tieni premuto ►.",
+        "brightness": "Si regola anche dal pannello rapido: tieni premuto ►‖.",
         "sleep_after": "Senza tasti premuti per questo tempo lo schermo si spegne; un tasto lo "
                        "riaccende.",
     })
@@ -303,7 +303,7 @@ async def _leds(nav):
 
     it = await _page(nav, "LED", "lights", items, changed, {
         "leds_on": "Accende o spegne i 22 LED sopra lo schermo.",
-        "led_effect": "Anche dal pannello rapido: tieni premuto ►.",
+        "led_effect": "Anche dal pannello rapido: tieni premuto ►‖.",
         "led_brightness": "Più luce, più consumo di batteria.",
         "app": "Colori e altre regolazioni nell'app Luci.",
     })

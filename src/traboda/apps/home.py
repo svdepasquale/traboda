@@ -78,7 +78,8 @@ async def main(sys):
             ui.statusbar(sys)
             _draw_clock(sys)
             _draw_grid(sel)
-            ui.footer([("A", "Apri"), ("►", "Musica"), ("► tieni", "Pannello")])
+            ui.footer([("A", "Apri"), (B.GLYPHS[B.PLAY], "Musica"),
+                       (B.GLYPHS[B.PLAY] + " tieni", "Pannello")])
             sys.show()
             full = False
         ev = await sys.event(timeout_ms=1000)
