@@ -123,13 +123,15 @@ class _Dev:
         self.extra = None
         self.conn = False
         self.rssi = self.raw = self.best = -127
+        self.ema = -127.0             # smoothed RSSI kept as float, rounded for display
         self.n = 0
         self.last = 0
         self.ads = self.rsp = None      # last payloads parsed
 
     def sample(self, rssi, now):
         self.raw = rssi
-        self.rssi = (self.rssi * 2 + rssi) // 3 if self.n else rssi
+        self.ema = self.ema + (rssi - self.ema) / 3 if self.n else float(rssi)
+        self.rssi = round(self.ema)
         self.best = max(self.best, rssi)
         self.n += 1
         self.last = now
