@@ -114,7 +114,7 @@ async def auto_connect(use_scan=True):
 
 def disable():
     global status
-    if wlan:
+    if wlan and wlan.active():     # a radio that is already off has nothing to disconnect
         wlan.disconnect()
         wlan.active(False)
     status = "off"

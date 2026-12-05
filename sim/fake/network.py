@@ -47,6 +47,8 @@ class WLAN:
         self._since = time.ticks_ms()
 
     def disconnect(self):
+        if not self._active:
+            raise OSError("Wifi Not Started")   # as the esp32 port does
         self._ssid = None
 
     def isconnected(self):

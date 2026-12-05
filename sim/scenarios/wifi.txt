@@ -11,6 +11,8 @@ wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,
 # Disconnect, then auto-connect switched back on with right: it joins the saved network again
 # (A ends the toast and the keys right after it act on the list).
 wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:200,key:up,key:right,wait:3000,snap:riconnesso
+# Disconnect, then B leaves the app with the radio already off: no error dialog on the way out.
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,key:B,wait:700,snap:uscita
 # Not connected: Sincronizza ora asks for Wi-Fi; auto-connect toggled off with right.
 wait:800,key:up,key:A,wait:400,snap:serve_wifi,key:A,wait:300,key:up,key:right,wait:300,snap:auto_off
 # B held inside the password keyboard goes straight back to the launcher.
