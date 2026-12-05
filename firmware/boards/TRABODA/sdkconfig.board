@@ -19,5 +19,3 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=n
 
 # The IDF console keeps its defaults (UART0 + USB-Serial-JTAG secondary), as on the
 # ESP32-C3 boards: GPIO43 is later claimed by I2S, which disconnects UART0 TX from it.
-
-CONFIG_LWIP_LOCAL_HOSTNAME="traboda"
