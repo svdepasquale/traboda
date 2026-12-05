@@ -60,6 +60,8 @@ jobs:
         run: python3 tests/mfrc522_crc.py
       - name: Wi-Fi joins the radio refuses
         run: python3 tests/net_join.py
+      - name: A tone reaches the I2S DMA
+        run: python3 tests/audio_tone.py
       - name: Smoke tests
         run: python3 tests/smoke.py --micropython firmware/.build/micropython/ports/unix/build-standard/micropython
 

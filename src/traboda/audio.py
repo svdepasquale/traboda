@@ -119,14 +119,30 @@ class Audio:
     # -- effects ---------------------------------------------------------------------------
 
     def tone(self, freq, ms, level=0.3):
-        """A short square tone, blocking for its duration at most. It plays in the format
-        of a paused track rather than re-opening the I2S under it; while a track plays it
-        is skipped (there is no mixer)."""
+        """A short square tone. It blocks for about its duration, longer while the I2S
+        drains the samples a paused track had queued in its DMA, and at ms + 600 ms it
+        gives up on the bytes still refused. It plays in the format of a paused track
+        rather than re-opening the I2S under it; while a track plays it is skipped
+        (there is no mixer)."""
         if self.playing and not self.paused:
             return
         if self.i2s is None:
             self._open(_UI_RATE, 1)
-        self.i2s.write(self._tone_pcm(freq, ms, level))
+        pcm = memoryview(self._tone_pcm(freq, ms, level))
+        off = 0
+        # write() hands over only what the DMA has room for (the stream task of a paused
+        # track leaves it full of samples, and asyncio marks the I2S so it never blocks),
+        # so keep writing while the DMA drains, bounded so a DMA that takes nothing
+        # cannot hold the UI.
+        deadline = time.ticks_add(time.ticks_ms(), ms + 600)
+        while off < len(pcm):
+            n = self.i2s.write(pcm[off:]) or 0
+            off += n
+            if off < len(pcm):
+                if time.ticks_diff(time.ticks_ms(), deadline) >= 0:
+                    break
+                if n == 0:
+                    time.sleep_ms(5)
         self._last_use = time.ticks_ms()
 
     def _tone_pcm(self, freq, ms, level):
