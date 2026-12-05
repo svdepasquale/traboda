@@ -151,7 +151,10 @@ python3 sim/topng.py OUT        # OUT/*.png at 2x, LED strip on top: look at the
 
 Steps: `app:NAME`, `wait:MS`, `key:NAME` (tap: PRESS, RELEASE, CLICK), `hold:NAME`
 (LONG), `down:NAME`/`up:NAME` (through the simulated expander), `snap:LABEL`,
-`battery:VOLTS`. Fakes live in `sim/fake/` (Wi-Fi with five networks, BLE with five
+`battery:VOLTS`, `sd:1` (pretend a card is mounted), `env:KEY=VALUE` (e.g.
+`env:TRABODA_NFC_FAKE=ntag215` for a fake card on the NFC reader). STEPS may be
+`@file` (one step per line): the unix port crashes on arguments of 256 characters
+or more. Fakes live in `sim/fake/` (Wi-Fi with five networks, BLE with five
 advertisers, HTTP answered from `sim/fixtures/`, SD card with three short WAVs). A
 Python exception in your app shows as an "Errore in ..." dialog in the snapshot and in
 the console. A new fake for your own hardware goes in a new file under `sim/fake/`.
