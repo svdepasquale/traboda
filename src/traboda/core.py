@@ -353,7 +353,7 @@ class System:
 
     async def _wifi_task(self):
         """Joins saved networks without blocking scans; backs off 1 -> 10 min when none
-        is in range, and re-syncs the clock every 6 h."""
+        is in range, and re-syncs the clock while it is unset or every 6 h."""
         from . import net
         wait = 60
         while True:
@@ -366,8 +366,13 @@ class System:
                             self._redraw = True
                     else:
                         wait = min(600, wait * 2)
-                elif net.connected() and time.time() - net.last_sync > 6 * 3600:
-                    net.sync_time()
+                elif net.connected() and (not tz.clock_valid()
+                                          or time.time() - net.last_sync > 6 * 3600):
+                    if net.sync_time():
+                        self._redraw = True
+                        wait = 60
+                    else:
+                        wait = min(600, wait * 2)
             except Exception as e:  # noqa: BLE001 - the radio must not kill the service
                 self._err("wifi: %s" % e)
                 wait = min(600, wait * 2)
