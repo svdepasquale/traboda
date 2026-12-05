@@ -141,14 +141,6 @@ def _mmss(s):
     return "%d:%02d" % (s // 60, s % 60)
 
 
-def _fit(s, px, f="text"):
-    """Ellipsizes for any font ("small" has no ellipsis glyph)."""
-    n = px // gfx.font(f).w
-    if len(s) <= n:
-        return s
-    return s[:max(0, n - 1)] + ("." if f == "small" else "…")
-
-
 def _error(e):
     """Audio's error text, in Italian for the ones a bad file gives."""
     if e.startswith("not a WAV") or e.startswith("WAV "):
@@ -277,7 +269,7 @@ def _items(sys, lib):
     items.append(ui.Item("LED VU", settings.get("music_vu", True), "vu", "toggle", tag="vu"))
     for i, (title, artist) in enumerate(lib.names):
         room = max(96, W - 66 - 8 * len(title))     # what the title leaves in a list row
-        items.append(ui.Item(title, _fit(artist, room) or None, "music", tag=i))
+        items.append(ui.Item(title, gfx.ellipsize(artist, room) or None, "music", tag=i))
     _mark(sys, lib, items)
     return items
 
@@ -289,7 +281,7 @@ def _mark(sys, lib, items):
     for it in items:
         if it.tag == "now" and cur:
             mark = "▶ " if a.playing and not a.paused else "‖ " if a.playing else "■ "
-            it.value = _fit(mark + _split(cur)[0], 136)
+            it.value = gfx.ellipsize(mark + _split(cur)[0], 136)
         elif isinstance(it.tag, int):
             it.icon = "playing" if lib.tracks[it.tag] == cur else "music"
 
@@ -494,7 +486,7 @@ def _cassette(title, artist, pos):
         gfx.fill_rect(right, y, LAB_X + LAB_W - right, 4, c)
     gfx.text(gfx.ellipsize(title, LAB_W - 20), CX, LAB_Y + (3 if artist else 11), INK, align=1)
     if artist:
-        gfx.text(_fit(artist, LAB_W - 20, "small"), CX, LAB_Y + 22, INK_SOFT, "small", align=1)
+        gfx.text(gfx.ellipsize(artist, LAB_W - 20, "small"), CX, LAB_Y + 22, INK_SOFT, "small", align=1)
     gfx.circle(LAB_X + 24, HUB_Y, 9, INK, True)
     gfx.text("A", LAB_X + 24, HUB_Y - 8, LABEL, align=1)
     gfx.text(pos, (right + LAB_X + LAB_W) // 2, WIN_Y + 2, INK, "small", align=1)
