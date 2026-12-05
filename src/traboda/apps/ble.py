@@ -123,7 +123,7 @@ class _Dev:
         self.extra = None
         self.conn = False
         self.rssi = self.raw = self.best = -127
-        self.ema = -127.0             # smoothed RSSI kept as float, rounded for display
+        self.ema = -127.0               # smoothed RSSI as a float; self.rssi rounds it
         self.n = 0
         self.last = 0
         self.ads = self.rsp = None      # last payloads parsed
