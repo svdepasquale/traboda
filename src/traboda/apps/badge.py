@@ -161,7 +161,7 @@ def _draw(style, nick, tagline):
 def _leds(sys, style):
     leds = sys.leds
     if leds:
-        if settings.get("badge_leds", True):
+        if settings.get("badge_leds", True) and settings.get("leds_on"):
             leds.set_effect(STYLE_LEDS[style][0], STYLE_LEDS[style][1])
         else:
             leds.set_effect("off")

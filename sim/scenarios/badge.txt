@@ -6,3 +6,5 @@ wait:700,key:right,wait:400,snap:neon,key:right,wait:400,snap:ciao,key:right,wai
 wait:700,key:A,wait:400,snap:modifica,key:down,key:down,key:right,key:down,key:down,key:A,wait:300,snap:cambiato,hold:A,wait:500,snap:tag,hold:A,wait:500,snap:home
 # Tagline on the keyboard: type a letter, OK with play.
 wait:700,key:A,wait:400,key:down,key:A,wait:400,snap:tastiera,key:A,key:play,wait:400,snap:salvato,hold:A,wait:500,snap:tag
+# LED off in the quick panel: the name tag keeps them off on the redraw that follows.
+wait:700,hold:play,wait:400,key:down,key:down,key:right,hold:A,wait:500,snap:led_off
