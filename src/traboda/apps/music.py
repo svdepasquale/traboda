@@ -178,8 +178,8 @@ def _leds(sys, here=True):
 
 
 async def _unwind(sys):
-    """Stops the stream and lets its task end before another starts: Audio.play() over a
-    live stream lets the old task clear the new one's handle, leaving two streams."""
+    """Stops the stream and yields once so the cancelled task closes its file before the
+    next one opens."""
     if sys.audio.playing:
         sys.audio.stop()
         await asyncio.sleep_ms(1)
