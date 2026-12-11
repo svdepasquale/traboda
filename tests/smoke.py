@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Smoke tests: every module compiles for the badge, every app survives the simulator.
 
-  python3 tests/smoke.py [--micropython PATH] [--mpy-cross PATH] [--keep]
+  python3 tests/smoke.py [--micropython PATH] [--mpy-cross PATH] [--jobs N] [--keep]
 
 For each app in the launcher registry and each game, it runs the steps in
 sim/scenarios/<name>.txt (one steps string per line, # comments) or a default walk
 (open, move around, select, back), and fails on a Python traceback, an "Errore in"
 dialog or a background-task fault (an "errors: [...]" line). Screenshots land in a
-temporary folder (kept with --keep, for a look).
+temporary folder (kept with --keep, for a look). The runs go side by side, --jobs at a time
+(default 8; 1 runs them one after another).
 """
 
 import argparse
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_WALK = "wait:900,snap:open,key:down,key:down,key:A,wait:600,snap:select,hold:A,wait:400,hold:A,wait:400,snap:back"
@@ -52,6 +54,7 @@ def main():
     mpy_cross = os.path.join(ROOT, "firmware/.build/micropython/mpy-cross/build/mpy-cross")
     ap.add_argument("--mpy-cross", default=mpy_cross if os.path.exists(mpy_cross)
                     else shutil.which("mpy-cross") or mpy_cross)
+    ap.add_argument("--jobs", type=int, default=8, help="simulator runs at a time (default 8)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     failures = []
@@ -75,6 +78,8 @@ def main():
     print("keyboard glyphs: %s" % ("missing " + " ".join(missing) if missing else "ok"))
 
     out_root = tempfile.mkdtemp(prefix="traboda-smoke-")
+    sim = os.path.join(ROOT, "sim/run.py")
+    jobs = []           # (name, n, label, argv, stdin, env, judge): judge(text, rc) -> bad
     apps, games = registry()
     runs = [(a, "app:%s," % a) for a in apps if a != "games"]
     runs += [("games/" + g, "app:games,wait:500,%s" % ("key:down," * i) + "key:A,wait:400,")
@@ -94,37 +99,46 @@ def main():
             step_file = os.path.join(out, "steps.txt")
             with open(step_file, "w") as f:          # argv >= 256 chars crashes the unix port
                 f.write(prefix + steps)
-            r = subprocess.run([args.micropython, os.path.join(ROOT, "sim/run.py"), out, "@" + step_file],
-                               capture_output=True, text=True, cwd=ROOT, timeout=300, env=env)
-            text = r.stdout + r.stderr
-            bad = ("Traceback" in text or "Errore in" in text or r.returncode != 0
-                   or any(ln.startswith("errors:") for ln in text.splitlines()))
-            if bad:
-                tail = "\n".join(text.strip().splitlines()[-12:])
-                failures.append("%s scenario %d:\n%s" % (name, n, tail))
-            print("%-18s #%d %s" % (name, n, "FAIL" if bad else "ok"))
+            jobs.append((name, n, "%s scenario %d" % (name, n),
+                         [args.micropython, sim, out, "@" + step_file], None, env,
+                         lambda text, rc: ("Traceback" in text or "Errore in" in text or rc != 0
+                                           or any(ln.startswith("errors:")
+                                                  for ln in text.splitlines()))))
 
     # Host link: malformed commands must not stop the input task (the later ping answers).
     out = os.path.join(out_root, "hostlink")
     os.makedirs(out, exist_ok=True)
     lines = ["ping", "key A 1.5", "time abc", 'wifi ["x"]', "stats {", "ping"]
-    r = subprocess.run([args.micropython, os.path.join(ROOT, "sim/run.py"), out, "wait:1500,snap:x"],
-                       input="".join("@@TRB %s\n" % ln for ln in lines), capture_output=True,
-                       text=True, cwd=ROOT, timeout=300)
-    text = r.stdout + r.stderr
-    bad = "Traceback" in text or r.returncode != 0 or text.count("@@PONG") != 2
-    if bad:
-        failures.append("hostlink:\n" + "\n".join(text.strip().splitlines()[-12:]))
-    print("%-18s #0 %s" % ("hostlink", "FAIL" if bad else "ok"))
+    jobs.append(("hostlink", 0, "hostlink", [args.micropython, sim, out, "wait:1500,snap:x"],
+                 "".join("@@TRB %s\n" % ln for ln in lines), None,
+                 lambda text, rc: "Traceback" in text or rc != 0 or text.count("@@PONG") != 2))
 
     out = os.path.join(out_root, "wav")
     os.makedirs(out, exist_ok=True)
-    r = subprocess.run([args.micropython, os.path.join(ROOT, "tests/wav_end.py"), out],
-                       capture_output=True, text=True, cwd=ROOT, timeout=300)
-    bad = r.returncode != 0
-    if bad:
-        failures.append("wav_end:\n" + "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:]))
-    print("%-18s #0 %s" % ("wav_end", "FAIL" if bad else "ok"))
+    jobs.append(("wav_end", 0, "wav_end",
+                 [args.micropython, os.path.join(ROOT, "tests/wav_end.py"), out],
+                 None, None, lambda text, rc: rc != 0))
+
+    # Each run is one simulator process that mostly waits on its scenario's clock, so they
+    # run side by side; results are printed and reported in the order above.
+    def run(job):
+        argv, stdin, env = job[3], job[4], job[5]
+        # no stdin of their own: runs side by side never share the caller's
+        stdin_kw = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
+        r = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, timeout=300,
+                           env=env, **stdin_kw)
+        return r.stdout + r.stderr, r.returncode
+
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        futures = [pool.submit(run, job) for job in jobs]
+        for job, fut in zip(jobs, futures):
+            name, n, label, judge = job[0], job[1], job[2], job[6]
+            text, rc = fut.result()
+            bad = judge(text, rc)
+            if bad:
+                tail = "\n".join(text.strip().splitlines()[-12:])
+                failures.append("%s:\n%s" % (label, tail))
+            print("%-18s #%d %s" % (name, n, "FAIL" if bad else "ok"), flush=True)
 
     if args.keep:
         print("screenshots: python3 sim/topng.py <dir> under", out_root)

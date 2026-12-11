@@ -196,7 +196,8 @@ the digest together, since the digest wins and a tag-only bump keeps the old IDF
 * `sim/`: the whole OS runs headless on the MicroPython unix port; `sim/run.py` drives
   it with scripted key presses and `sim/topng.py` turns snapshots into PNGs.
 * `python3 tests/smoke.py`: compiles every module for the badge and walks every app in
-  the simulator (needs `micropython` and `mpy-cross`: `brew install micropython`).
+  the simulator, eight runs at a time (`--jobs N`; needs `micropython` and `mpy-cross`:
+  `brew install micropython`).
 * `tools/dev.py sync` pushes `src/traboda` (as .mpy) onto a running badge, shadowing the
   frozen copy, and `tools/dev.py run` restarts the OS; `tools/dev.py clean` removes the
   copy, do it before flashing a new firmware or the old copy keeps running.
