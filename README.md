@@ -182,11 +182,11 @@ restores a badge whose flash was erased.
 
 ## Build from source
 
-ESP-IDF v5.5.2 (`git clone -b v5.5.2 --recursive https://github.com/espressif/esp-idf
+ESP-IDF v5.5.6 (`git clone -b v5.5.6 --recursive https://github.com/espressif/esp-idf
 ~/esp/esp-idf && ~/esp/esp-idf/install.sh esp32s3`), then `./firmware/build.sh`. It fetches
 MicroPython 1.29.0, applies `firmware/patches/`, freezes `src/traboda` into the image and
 writes `firmware/dist/{bootloader,partition-table,traboda}.bin` and `SHA256SUMS`;
-`python3 tools/flash.py` then flashes them. CI does the same in the `espressif/idf:v5.5.2`
+`python3 tools/flash.py` then flashes them. CI does the same in the `espressif/idf:v5.5.6`
 container, pinned by digest in `.github/workflows/ci.yml`: an IDF bump changes the tag and
 the digest together, since the digest wins and a tag-only bump keeps the old IDF.
 

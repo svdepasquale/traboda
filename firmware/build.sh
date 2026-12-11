@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Traboda firmware: MicroPython (pinned) + boards/TRABODA + the frozen OS in src/.
-# Needs ESP-IDF v5.5.2 (IDF_PATH, default ~/esp/esp-idf). Artifacts land in firmware/dist/.
+# Needs ESP-IDF v5.5.6 (IDF_PATH, default ~/esp/esp-idf). Artifacts land in firmware/dist/.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
