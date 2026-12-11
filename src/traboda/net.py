@@ -10,6 +10,7 @@ status = "off"          # off, scanning, connecting, connected, failed
 ssid = None
 last_sync = 0
 _radio = asyncio.Lock()     # one connection attempt at a time: they share the one WLAN
+JOIN_MS = 15000             # a join that has not connected by then failed (the simulator shortens it)
 
 
 def _wlan():
@@ -51,13 +52,14 @@ def scan():
     return sorted(seen.values(), key=lambda e: -e[1])
 
 
-async def connect(name, password, timeout_ms=15000):
+async def connect(name, password, timeout_ms=None):
     async with _radio:
         return await _join(name, password, timeout_ms)
 
 
-async def _join(name, password, timeout_ms=15000):
+async def _join(name, password, timeout_ms=None):
     global status, ssid
+    timeout_ms = timeout_ms or JOIN_MS
     w = _wlan()
     w.active(True)
     w.disconnect()      # also stops the reconnect MicroPython keeps running after a drop

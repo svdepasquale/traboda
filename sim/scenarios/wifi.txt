@@ -1,19 +1,31 @@
 # Root, scan list, move down, Canali tab (one flip even with right held), back to the root.
-wait:800,snap:root,key:A,wait:900,snap:reti,key:down,wait:200,down:right,wait:900,up:right,wait:200,snap:canali,hold:A,wait:400,snap:root2
+wait:800,snap:root,key:A,wait:900,snap:reti,key:down,wait:200,down:right,wait:900,up:right,wait:200,snap:canali,hold:A,wait:400,snap:root2,net:off
 # Join the open network: progress, connected screen, then the root with Disconnetti.
-wait:800,key:A,wait:900,key:down,key:down,key:A,wait:300,snap:connessione,wait:900,snap:connesso,wait:1600,snap:root_connesso
-# Secure network: an empty password is refused, then OK on a typed one joins it.
-wait:800,key:A,wait:900,key:A,wait:400,key:play,wait:300,snap:serve_password,wait:1500,key:A,key:play,wait:1200,snap:connesso
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:300,snap:connessione,wait:900,snap:connesso,net:connected=RomHackCamp,wait:1600,snap:root_connesso
+# Secure network: an empty password is refused, then OK on the typed one ("q") joins it.
+wait:800,key:A,wait:900,key:A,wait:400,key:play,wait:300,snap:serve_password,wait:1500,key:A,key:play,wait:1200,snap:connesso,net:connected=CasaMia
 # Saved networks after joining: list, options of the current one, forget it, empty-list dialog.
-wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:down,key:A,wait:400,snap:salvate,key:A,wait:300,snap:opzioni,key:A,wait:400,snap:vuota
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,net:connected=RomHackCamp,key:down,key:A,wait:400,snap:salvate,key:A,wait:300,snap:opzioni,key:A,wait:400,snap:vuota
 # Disconnect after joining: auto-connect warning, then the toast (A on it must not act below).
-wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,snap:avviso,key:A,wait:300,snap:toast,key:A,wait:600,snap:root
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,snap:avviso,key:A,wait:300,snap:toast,key:A,wait:600,snap:root,net:off
 # Disconnect, then auto-connect switched back on with right: it joins the saved network again
 # (A ends the toast and the keys right after it act on the list).
-wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:200,key:up,key:right,wait:3000,snap:riconnesso
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:200,key:up,key:right,wait:3000,snap:riconnesso,net:connected=RomHackCamp
 # Disconnect, then B leaves the app with the radio already off: no error dialog on the way out.
-wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,key:B,wait:700,snap:uscita
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,key:B,wait:700,snap:uscita,net:off
 # Not connected: Sincronizza ora asks for Wi-Fi; auto-connect toggled off with right.
-wait:800,key:up,key:A,wait:400,snap:serve_wifi,key:A,wait:300,key:up,key:right,wait:300,snap:auto_off
+wait:800,key:up,key:A,wait:400,snap:serve_wifi,key:A,wait:300,key:up,key:right,wait:300,snap:auto_off,net:off
 # B held inside the password keyboard goes straight back to the launcher.
-wait:800,key:A,wait:900,key:A,wait:400,hold:B,wait:500,snap:home
+wait:800,key:A,wait:900,key:A,wait:400,hold:B,wait:500,snap:home,net:off
+# Wrong password: the join fails, Riprova reopens the keyboard with it, one letter less joins.
+wait:800,key:A,wait:900,key:A,wait:400,key:A,key:A,key:play,wait:2600,net:failed=CasaMia,wait:300,snap:fallita,key:A,wait:400,snap:riprova,key:B,key:play,wait:1200,net:connected=CasaMia,snap:connesso
+# A protected network out of reach: the join fails whatever the key; Annulla is back on the list.
+wait:800,key:A,wait:900,key:down,key:down,key:down,key:A,wait:400,key:A,key:play,wait:2600,net:failed=Vodafone-WiFi,wait:300,snap:fallita,key:right,key:A,wait:400,snap:lista,net:failed=Vodafone-WiFi
+# An open network out of reach: Riprova, Password, Annulla; with a password it fails again.
+wait:800,key:A,wait:900,key:down,key:down,key:down,key:down,key:down,key:A,wait:2600,net:failed=WiFi-Stazione,wait:300,snap:tre_scelte,key:right,key:A,wait:400,snap:password,key:A,key:play,wait:2600,net:failed=WiFi-Stazione,wait:300,snap:ancora,key:right,key:A,wait:400,snap:lista
+# A network saved open that now wants a key: from Reti salvate the empty key fails, and
+# Password joins with the one typed.
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,net:connected=RomHackCamp,wifikey:RomHackCamp=q,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,net:off,key:up,key:up,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:2600,net:failed=RomHackCamp,wait:300,snap:tre_scelte,key:right,key:A,wait:400,key:A,key:play,wait:1200,snap:connesso,net:connected=RomHackCamp
+# The same network from Cerca reti: the lock shows, the row says it needs the password, and
+# the keyboard opens before any join.
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,wifikey:RomHackCamp=q,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,net:off,key:up,key:up,key:up,key:up,key:A,wait:900,key:down,key:down,snap:lucchetto,key:A,wait:400,snap:tastiera,net:off,key:A,key:play,wait:1200,snap:connesso,net:connected=RomHackCamp

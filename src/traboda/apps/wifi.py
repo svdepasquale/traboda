@@ -374,6 +374,7 @@ def _net_row(n, y, selected, current):
 
 
 def _net_detail(n, current, saved):
+    """saved: the saved password, None when the network is not saved."""
     gfx.fill_rect(0, DETAIL_Y - 2, W, ui.FOOTER_Y - DETAIL_Y + 2, ui.BG)
     gfx.round_rect(4, DETAIL_Y, W - 8, 32, 6, ui.PANEL)
     ssid, rssi, ch, secure = n
@@ -381,7 +382,7 @@ def _net_detail(n, current, saved):
              12, DETAIL_Y + 1, ui.TEXT)
     if current:
         note = "connessa ora"
-    elif saved:
+    elif saved is not None and (saved or not secure):   # saved open and now protected: asks
         note = "password salvata" if secure else "rete salvata"
     else:
         note = "serve la password" if secure else "senza password"
@@ -407,7 +408,7 @@ def _draw_nets(sel, top):
         gfx.fill_rect(W - 3, y0, 2, track, ui.PANEL)
         gfx.fill_rect(W - 3, ty, 2, th, ui.ACCENT)
     n = _scan[sel]
-    _net_detail(n, n[0] == cur, n[0] in saved)
+    _net_detail(n, n[0] == cur, saved.get(n[0]))
 
 
 def _congestion(nets, ch):

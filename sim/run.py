@@ -11,6 +11,10 @@ STEPS, comma separated:
   battery:VOLTS     set the simulated battery voltage
   sd:1              pretend an SD card is mounted (the sandbox has a /sd folder)
   env:KEY=VALUE     set an environment variable (e.g. env:TRABODA_NFC_FAKE=ntag215)
+  net:STATE         wait up to 5 s for the Wi-Fi state (traboda.net.status: off scanning
+                    connecting connected failed), or net:connected=NAME for the network
+                    joined too; still not there, the run ends with a traceback (smoke fails)
+  wifikey:NAME=KEY  give the fake network NAME a new key (NAME= open; NAME=- out of reach)
 STEPS may be "@file": steps read from a file, one per line or comma separated.
 Then: python3 sim/topng.py OUTDIR  ->  OUTDIR/LABEL.png (2x, with the LED strip)
 """
@@ -51,10 +55,11 @@ mkdirs(OUT)
 SANDBOX = OUT + "/fs"
 mkdirs(SANDBOX + "/sd/music")
 
-from traboda import paths  # noqa: E402
+from traboda import net, paths  # noqa: E402
 
 paths.ROOT = SANDBOX
 paths.SD = SANDBOX + "/sd"
+net.JOIN_MS = 2000      # the fake answers in 0.6 s: a failed join need not take 15
 
 
 def make_wav(path, seconds=3, rate=22050):
@@ -79,6 +84,7 @@ for name in ("Daft_Punk-Around_the_World.wav", "Ennio_Morricone-Il_Buono.wav", "
         make_wav(p)
 
 import asyncio  # noqa: E402
+import time  # noqa: E402
 
 from traboda import buttons  # noqa: E402
 from traboda.core import System  # noqa: E402
@@ -90,6 +96,15 @@ def snap(system, label):
     with open(OUT + "/" + label + ".leds", "w") as f:
         f.write(repr([tuple(c) for c in simstate.leds]))
     print("snap", label)
+
+
+async def until(ok, why, ms=5000):
+    """Lets the OS run until ok() holds; past ms the run ends with why() as the traceback."""
+    t0 = time.ticks_ms()
+    while not ok():
+        if time.ticks_diff(time.ticks_ms(), t0) > ms:
+            raise AssertionError(why())
+        await asyncio.sleep_ms(20)
 
 
 async def scenario(system):
@@ -126,6 +141,14 @@ async def scenario(system):
         elif cmd == "env":
             key, _, value = arg.partition("=")
             os.putenv(key, value)
+        elif cmd == "net":
+            want, _, name = arg.partition("=")
+            await until(lambda: net.status == want and (not name or net.ssid == name),
+                        lambda: "net: want %s, got %s %s" % (arg, net.status, net.ssid))
+        elif cmd == "wifikey":
+            import network
+            name, _, key = arg.partition("=")
+            network.KEYS[name] = None if key == "-" else key
         else:
             raise ValueError("unknown step %r" % step)
     if system.errors:
