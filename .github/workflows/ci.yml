@@ -52,6 +52,8 @@ jobs:
           make -C firmware/.build/micropython/ports/unix -j"$(nproc)"
       - name: Shuffle and repeat rule
         run: python3 tests/shuffle_round.py
+      - name: Countdown timer across the ticks wrap
+        run: python3 tests/countdown.py
       - name: NFC reader power
         run: python3 tests/nfc_field.py
       - name: NFC tag capacity, NDEF TLVs and writes

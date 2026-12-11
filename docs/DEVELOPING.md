@@ -119,7 +119,11 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
 * `sys.notify(text)`: toast + LED flash + chime.
 * `sys.battery` (percent or None), `sys.charging`, `sys.wifi_connected()`,
   `sys.clock_text()`, `sys.power` (module: `battery_volts()`, `sd_present()`,
-  `standby()`), `await sys.standby()`.
+  `standby()`), `await sys.standby()` (asks first when the countdown timer is set: a deep
+  sleep loses it).
+* `sys.timer`: Clock's countdown (`traboda.countdown`), kept by the core so it counts
+  whatever app is open; at zero the core asks for Clock (your app sees HOME), which rings.
+  `pending()` is True while one is set: say it is lost before anything that reboots.
 * `traboda.settings`: `get(key, default)`, `set(key, value, save_now=True)`,
   `score(game_id, value=None)` (best score; records a new best).
 * `traboda.net`: `connected() ip() rssi() scan()` (blocking ~2.5 s: draw "searching"
@@ -155,7 +159,9 @@ Steps: `app:NAME`, `wait:MS`, `key:NAME` (tap: PRESS, RELEASE, CLICK), `hold:NAM
 `env:TRABODA_NFC_FAKE=ntag215` for a fake card on the NFC reader), `net:STATE` or
 `net:connected=NAME` (waits up to 5 s for `traboda.net.status`, and the network joined;
 still not there, the run ends with a traceback, so smoke fails on it), `wifikey:NAME=KEY`
-(gives a fake network a new key: `NAME=` open, `NAME=-` out of reach). STEPS may be
+(gives a fake network a new key: `NAME=` open, `NAME=-` out of reach), `screen:off` (as
+the idle timeout does), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
+`expect:screen=on` (each waits up to 5 s, then fails like `net:`). STEPS may be
 `@file` (one step per line): the unix port crashes on arguments of 256 characters
 or more. Fakes live in `sim/fake/` (Wi-Fi with six networks, each with its own key in
 `network.KEYS`, two out of reach, a join timing out after 2 s instead of 15; BLE with five

@@ -745,7 +745,10 @@ def _reset():
 
 
 async def _reboot(nav):
-    if await ui.dialog(nav, "Riavvia", "Riavviare il badge adesso?", ("Annulla", "Riavvia")) == 1:
+    msg = "Riavviare il badge adesso?"
+    if nav.sys.timer.pending():
+        msg += " Il timer di Orologio si perde."
+    if await ui.dialog(nav, "Riavvia", msg, ("Annulla", "Riavvia")) == 1:
         settings.save()
         _shutdown(nav.sys, "Riavvio…")
         _reset()

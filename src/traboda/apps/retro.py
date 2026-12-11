@@ -140,6 +140,8 @@ async def _launch(sys, parts):
         return sys.leaving()
     msg = ("Il badge si riavvia in Retro-Go. Per tornare a Traboda: B nel suo menu e "
            "conferma, o spegni e riaccendi.")
+    if sys.timer.pending():
+        msg += " Il timer di Orologio si perde."
     if await ui.dialog(sys, "Avvia Retro-Go", msg, ("Annulla", "Avvia")) != 1:
         return sys.leaving()
     import esp32

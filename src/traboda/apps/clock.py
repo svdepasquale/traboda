@@ -1,14 +1,18 @@
 """Clock: the time in huge digits, a countdown timer with an alarm, a stopwatch with laps
 and a 25/5 pomodoro, on tabs switched with left/right.
 
-The timers run only while the app is open, and keep the screen awake while they run. With
-a track loaded the core keeps ►► for the music, so every ►► action has a D-pad key too.
+The countdown is the core's (sys.timer): it keeps counting with the app closed, and at zero
+the core opens the app, which rings. The stopwatch and the pomodoro run only while the app
+is open, so leaving while one runs asks for a second back. Here all three keep the screen
+awake while they run. With a track loaded the core keeps ►► for the music, so every ►►
+action has a D-pad key too.
 """
 
 import time
 
 from .. import buttons as B
 from .. import gfx, icons, settings, tz, ui
+from ..countdown import IDLE, PAUSE, RING, RUN
 
 TITLE = "Orologio"
 ICON = "clock"
@@ -30,9 +34,6 @@ LAP_Y = 114
 LAP_H = 20
 LAPS = 5
 
-IDLE, RUN, PAUSE, RING = range(4)
-MIN_S = 5
-MAX_S = 99 * 60
 WORK_S = 25 * 60
 BREAK_S = 5 * 60
 
@@ -47,7 +48,9 @@ RINGTONE = ((1047, 100, 30), (1319, 100, 30), (1568, 100, 30), (2093, 120, 750))
 CHIME_BREAK = ((1319, 100), (1568, 100), (2093, 160))
 CHIME_WORK = ((2093, 100), (1568, 100), (1319, 160))
 
-NOTE = "i timer contano solo con l'app aperta"
+NOTE_TIMER = "suona anche ad app chiusa, non in standby"
+NOTE_APP = "contano solo con l'app aperta"
+GRACE_MS = 1000     # opened by the alarm: keys meant for the app before it stop nothing yet
 
 H_CLOCK = (("◄►", "Schede"), ("B", "Esci"))
 H_TIMER_IDLE = (("▲▼", "Imposta"), ("A", "Avvia"), ("B", "Esci"))
@@ -117,8 +120,8 @@ def _clear():
     gfx.fill_rect(0, TOP, 320, ui.FOOTER_Y - TOP, ui.BG)
 
 
-def _note():
-    gfx.text(NOTE, 160, NOTE_Y, ui.DIM, "small", align=1)
+def _note(text):
+    gfx.text(text, 160, NOTE_Y, ui.DIM, "small", align=1)
 
 
 def _play(sys, notes):
@@ -196,11 +199,12 @@ class _Clock:
 
 
 class _Timer:
-    def __init__(self):
-        self.total = max(MIN_S, min(MAX_S, settings.get("timer_s", 300)))
-        self.left = self.total * 1000       # ms, while not running
-        self.end = 0
-        self.state = IDLE
+    """The Timer tab. The countdown is cd, the core's: here are its keys, its drawing and
+    the ringtone."""
+
+    def __init__(self, cd):
+        self.cd = cd
+        cd.set_total(settings.get("timer_s", 300))      # ignored unless idle
         self.reps = 0                       # REPEATs of the held key: the ladder speeds up
         self.mute = False                   # the held key reset a paused timer: no setting
         self.note = 0
@@ -209,22 +213,16 @@ class _Timer:
         self.drawn = None
         self.shown = None
 
+    @property
+    def state(self):
+        return self.cd.state
+
     def remaining(self, now):
-        return max(0, time.ticks_diff(self.end, now)) if self.state == RUN else self.left
+        return self.cd.remaining(now)
 
-    def reset(self):
-        self.state = IDLE
-        self.left = self.total * 1000
-
-    def tick(self, now):
-        """True when the countdown just reached zero."""
-        if self.state == RUN and time.ticks_diff(self.end, now) <= 0:
-            self.state = RING
-            self.left = 0
-            self.note = 0
-            self.next_note = self.next_flash = now
-            return True
-        return False
+    def start_ring(self, now):
+        self.note = 0
+        self.next_note = self.next_flash = now
 
     def ring(self, sys, now):
         """One note of the ringtone per call when due, so keys stay responsive."""
@@ -243,29 +241,28 @@ class _Timer:
         return (H_TIMER_IDLE, None, H_TIMER_PAUSE, H_TIMER_RING)[self.state]
 
     def key(self, k, kind, now):
-        st = self.state
+        cd = self.cd
+        st = cd.state
         if kind == B.CLICK and k in (B.A, B.PLAY):
             if st == RUN:
-                self.left = self.remaining(now)
-                self.state = PAUSE
+                cd.pause(now)
             else:
-                if st == IDLE and self.total != settings.get("timer_s", 300):
-                    settings.set("timer_s", self.total)
-                self.end = time.ticks_add(now, self.left)
-                self.state = RUN
+                if st == IDLE and cd.total != settings.get("timer_s", 300):
+                    settings.set("timer_s", cd.total)
+                cd.start(now)
         elif kind == B.CLICK and k == B.NEXT:
-            self.reset()
+            cd.reset()
         elif k in (B.UP, B.DOWN) and kind in (B.PRESS, B.REPEAT):
             if kind == B.PRESS:
                 self.reps = 0
                 self.mute = st == PAUSE
                 if st == PAUSE:
-                    self.reset()
+                    cd.reset()
                     return
             else:
                 self.reps += 1
             if st == IDLE and not self.mute:
-                v = self.total
+                v = cd.total
                 fast = self.reps > 8
                 if k == B.UP:
                     step = _step(v, fast)
@@ -273,8 +270,7 @@ class _Timer:
                 else:
                     step = _step(v - 1, fast)
                     v = (v - 1) // step * step
-                self.total = max(MIN_S, min(MAX_S, v))
-                self.left = self.total * 1000
+                cd.set_total(v)
 
     def draw(self, app, now, full):
         st = self.state
@@ -287,7 +283,7 @@ class _Timer:
             band = (TOP, ui.FOOTER_Y)
         left = self.remaining(now)
         blink = st == RING and now // 300 % 2 == 1
-        shown = ((left + 999) // 1000, self.total, blink)
+        shown = ((left + 999) // 1000, self.cd.total, blink)
         if shown != self.shown:
             self.shown = shown
             if st == RING:
@@ -295,7 +291,7 @@ class _Timer:
             else:
                 color = (ui.TEXT, ui.CYAN, ui.YELLOW)[st]
             gfx.text(_mmss(shown[0]), 160, BIG_Y, color, "huge", bg=ui.BG, align=1)
-            gfx.bar(40, BAR_Y, 240, 8, left / (self.total * 1000), ui.CYAN, ui.PANEL2, 4)
+            gfx.bar(40, BAR_Y, 240, 8, left / (self.cd.total * 1000), ui.CYAN, ui.PANEL2, 4)
             band = _union(band, (BIG_Y, BAR_Y + 8))
         return band
 
@@ -314,9 +310,9 @@ class _Timer:
         elif st == IDLE:
             info = "▲▼ cambiano la durata"
         else:
-            info = "durata %s" % _mmss(self.total)
+            info = "durata %s" % _mmss(self.cd.total)
         gfx.text(info, 160, LINE2_Y, ui.DIM, align=1)
-        _note()
+        _note(NOTE_TIMER)
 
 
 class _Stopwatch:
@@ -409,7 +405,7 @@ class _Stopwatch:
         if not self.laps and st == RUN:
             gfx.text("▼ segna un giro", 160, LAP_Y + LAP_H, ui.DIM, align=1)
         if len(self.laps) < LAPS:
-            _note()
+            _note(NOTE_APP)
 
 
 class _Pomodoro:
@@ -489,7 +485,7 @@ class _Pomodoro:
             x = 160 - (n * 20 - 4) // 2
             for i in range(n):
                 icons.draw(gfx.fb, "tomato", x + i * 20, LINE2_Y + 22, 1)
-            _note()
+            _note(NOTE_APP)
             band = (TOP, ui.FOOTER_Y)
         left = self.remaining(now)
         secs = (left + 999) // 1000
@@ -506,7 +502,7 @@ class _App:
     def __init__(self, sys):
         self.sys = sys
         self.tab = CLOCK
-        self.timer = _Timer()
+        self.timer = _Timer(sys.timer)
         self.watch = _Stopwatch()
         self.pomo = _Pomodoro()
         self.tabs = (_Clock(), self.timer, self.watch, self.pomo)
@@ -515,9 +511,13 @@ class _App:
         self.t = None
         self.valid = False
         self.minute = -1
+        self.bar_timer = None       # the countdown state the status bar shows
         self.dots = None
         self.hints = None
         self.swallow = 0            # keys whose release/click/long are ignored until pressed again
+        self.ringing = False        # the alarm sounds here: start_ring() ran, stop_ring() not yet
+        self.grace = time.ticks_add(time.ticks_ms(), GRACE_MS) if sys.timer.state == RING \
+            else None
         self.ring_claim = None      # claim_media to restore once the alarm is over
         self.unclaim = 0            # key that stopped the alarm: claim restored on its release
         self.paused_music = False   # the alarm paused the track (tone() is silent under it)
@@ -538,7 +538,8 @@ class _App:
     def stop_ring(self, m):
         """m: the key that stopped it; the claim stays until its release, which would
         otherwise reach the core as a play/pause or skip."""
-        self.timer.reset()
+        self.ringing = False
+        self.timer.cd.reset()
         _flash(self.sys, (0, 0, 0), 0)
         self.unclaim = m
         if self.paused_music:
@@ -553,7 +554,12 @@ class _App:
         self.unclaim = 0
 
     def busy(self):
-        return self.timer.state in (RUN, RING) or self.watch.running or self.pomo.state == RUN
+        """Something runs: the screen stays awake and the digits refresh fast."""
+        return self.timer.state in (RUN, RING) or self.loses()
+
+    def loses(self):
+        """What leaving would stop: the countdown goes on without the app, these do not."""
+        return self.watch.running or self.pomo.state == RUN
 
     def tick(self, now):
         """Background work for every tab; True when the alarm took over the screen."""
@@ -563,14 +569,17 @@ class _App:
             self.secs = secs
             self.t = tz.now()
             self.valid = tz.clock_valid()
-        rang = self.timer.tick(now)
+        sys.timer.expire(now)       # the core's task does too, a little later
+        rang = sys.timer.state == RING and not self.ringing   # here, or before the app opened
         if rang:
+            self.ringing = True
+            self.timer.start_ring(now)
             self.start_ring()
             self.tab = TIMER
             self.exit_until = None
             if not sys.screen_on:
                 sys.wake_screen()
-        if self.timer.state == RING:
+        if self.ringing:
             self.timer.ring(sys, now)
         self.pomo.tick(sys, now)
         self.leds(now)
@@ -592,7 +601,7 @@ class _App:
             if t.state == RING:
                 frac, color = 0, C_ALARM
             elif t.state == RUN or (t.state == PAUSE and p.state != RUN):
-                frac, color = t.remaining(now) / (t.total * 1000), C_TIMER
+                frac, color = t.remaining(now) / (t.cd.total * 1000), C_TIMER
             elif p.state != IDLE:
                 frac, color = p.remaining(now) / p.phase_ms(), p.color()
         if frac is None:
@@ -619,6 +628,7 @@ class _App:
             gfx.clear(ui.BG)
             ui.statusbar(sys, TITLE)
             self.minute = self.t[4]
+            self.bar_timer = sys.timer.state
             _tabbar(self.tab, dots)
             self.dots = dots
             tab.draw(self, now, True)
@@ -626,8 +636,9 @@ class _App:
             self.hints = hints
             sys.show()
             return
-        if self.t[4] != self.minute:
+        if self.t[4] != self.minute or sys.timer.state != self.bar_timer:  # its glyph
             self.minute = self.t[4]
+            self.bar_timer = sys.timer.state
             ui.statusbar(sys, TITLE)
             sys.show(0, ui.STATUS_H)
         if dots != self.dots:
@@ -643,7 +654,7 @@ class _App:
             sys.show(ui.FOOTER_Y, 240)
 
     def wait(self):
-        if self.timer.state == RING:
+        if self.ringing:
             return 50
         return 100 if self.tab == CLOCK or self.busy() else 250
 
@@ -672,13 +683,14 @@ class _App:
                 if kind != B.PRESS:
                     continue
                 self.swallow &= ~m
-            if self.timer.state == RING:
-                if kind == B.PRESS:
+            if self.ringing:
+                if kind == B.PRESS and (self.grace is None
+                                        or time.ticks_diff(time.ticks_ms(), self.grace) >= 0):
                     self.stop_ring(m)
                     self.swallow |= m
                 continue
             if sys.is_back(ev):
-                if self.exit_until is not None or not self.busy():
+                if self.exit_until is not None or not self.loses():
                     return
                 self.exit_until = time.ticks_add(time.ticks_ms(), 3000)
             elif kind == B.PRESS and k in (B.LEFT, B.RIGHT):

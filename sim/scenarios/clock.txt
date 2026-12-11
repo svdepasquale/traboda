@@ -8,8 +8,8 @@ wait:800,key:right,key:A,wait:1200,snap:in_corso,key:A,wait:300,snap:in_pausa,ke
 wait:800,key:left,key:left,wait:200,key:A,wait:1200,key:down,wait:600,key:next,wait:300,snap:giri,key:A,wait:300,snap:fermo,key:up,wait:300,snap:zero
 # Pomodoro: start (red LEDs), skip to the break (green), pause, reset.
 wait:800,key:left,wait:200,key:A,wait:1000,snap:lavoro,key:down,wait:300,snap:pausa,key:A,wait:300,snap:sospeso,key:up,wait:300,snap:azzerato
-# Back while a timer runs wants a second back within 3 s, then leaves.
-wait:800,key:right,key:A,wait:300,hold:A,wait:300,snap:conferma,hold:A,wait:600,snap:home
+# Back while the stopwatch runs wants a second back within 3 s, then leaves.
+wait:800,key:left,key:left,wait:200,key:A,wait:300,hold:A,wait:300,snap:conferma,hold:A,wait:600,expect:app=home,snap:home
 # Quick panel over a running pomodoro (REDRAW on return), then B held goes home.
 wait:800,key:left,key:A,wait:300,hold:play,wait:400,hold:A,wait:400,snap:ridisegno,hold:B,wait:600,snap:home
 # Pomodoro paused: nothing runs, so the footer offers exit and one back leaves at once.
@@ -21,3 +21,23 @@ wait:300,app:music,wait:800,key:A,wait:300,hold:B,wait:500,app:clock,wait:800,ke
 # A held A that leaves the app does not eat the A tap right after: the launcher opens what its
 # cursor is on.
 app:clock,wait:800,hold:A,wait:500,key:A,wait:800,snap:walkman
+# The timer goes on with the app closed: back leaves at once, the launcher's status bar shows
+# it, and at zero Clock opens and rings; a key a second later stops it.
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:A,expect:app=home,wait:400,snap:home_timer,wait:2500,expect:timer=ring,expect:app=clock,wait:1200,snap:allarme_home,key:down,expect:timer=idle,wait:300,snap:fermato
+# In a game: at zero Clock takes over; a key right after the switch was meant for the game and
+# does not stop the alarm, one a second later does.
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:A,wait:300,app:games,wait:500,key:A,wait:400,snap:gioco,wait:2000,expect:app=clock,key:A,wait:300,expect:timer=ring,snap:allarme_gioco,wait:1000,key:A,expect:timer=idle
+# A track playing with the app closed: the alarm pauses it, play stops the alarm, the track goes on.
+wait:300,app:music,wait:800,key:A,wait:300,hold:B,wait:500,app:clock,wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:B,expect:app=home,wait:2500,expect:app=clock,wait:1200,snap:allarme_musica_fuori,key:play,expect:timer=idle,wait:400,snap:ripresa_fuori
+# With the screen off: at zero Clock opens and wakes it.
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:A,expect:app=home,screen:off,wait:300,expect:screen=off,wait:2000,expect:app=clock,expect:screen=on,wait:300,snap:allarme_schermo
+# The quick panel open over the launcher closes at zero, and Clock rings.
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:A,expect:app=home,hold:play,wait:400,snap:pannello,wait:2000,expect:app=clock,expect:timer=ring,wait:1200,snap:allarme_pannello,key:A,expect:timer=idle
+# The quick panel over Clock itself: the timer runs out under it, and the alarm starts once the
+# panel closes (asking for Clock again would end its stopwatch and pomodoro).
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:play,wait:2500,expect:timer=ring,wait:300,snap:sotto_pannello,key:B,wait:400,snap:dopo_pannello,expect:app=clock,key:A,expect:timer=idle
+# Standby with the timer set says it is lost; Annulla keeps it, and at zero Clock opens over
+# Impostazioni.
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,hold:A,wait:300,app:settings,wait:800,key:up,key:up,key:A,wait:400,snap:standby_timer,key:A,wait:300,expect:timer=run,expect:app=settings,wait:2000,expect:app=clock
+# Riavvia and Retro-Go say it too.
+wait:800,key:right,wait:200,down:down,wait:3500,up:down,wait:200,key:A,wait:300,expect:timer=run,key:A,expect:timer=pause,hold:A,wait:300,app:settings,wait:800,key:up,key:up,key:up,key:A,wait:400,snap:riavvia_timer,key:A,wait:300,app:retro,wait:800,key:A,wait:400,snap:retro_timer,key:A,expect:timer=pause

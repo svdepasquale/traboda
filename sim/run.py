@@ -15,6 +15,9 @@ STEPS, comma separated:
                     connecting connected failed), or net:connected=NAME for the network
                     joined too; still not there, the run ends with a traceback (smoke fails)
   wifikey:NAME=KEY  give the fake network NAME a new key (NAME= open; NAME=- out of reach)
+  screen:off        turn the screen off, as the idle timeout does
+  expect:WHAT=VALUE wait up to 5 s for app=NAME (the app open), timer=STATE (the countdown:
+                    idle run pause ring) or screen=on|off; then fails as net: does
 STEPS may be "@file": steps read from a file, one per line or comma separated.
 Then: python3 sim/topng.py OUTDIR  ->  OUTDIR/LABEL.png (2x, with the LED strip)
 """
@@ -86,7 +89,7 @@ for name in ("Daft_Punk-Around_the_World.wav", "Ennio_Morricone-Il_Buono.wav", "
 import asyncio  # noqa: E402
 import time  # noqa: E402
 
-from traboda import buttons  # noqa: E402
+from traboda import buttons, countdown  # noqa: E402
 from traboda.core import System  # noqa: E402
 
 
@@ -145,6 +148,16 @@ async def scenario(system):
             want, _, name = arg.partition("=")
             await until(lambda: net.status == want and (not name or net.ssid == name),
                         lambda: "net: want %s, got %s %s" % (arg, net.status, net.ssid))
+        elif cmd == "screen":
+            if arg != "off":
+                raise ValueError("screen:off only: a key wakes it")
+            system.screen_off()
+        elif cmd == "expect":
+            what, _, want = arg.partition("=")
+            got = {"app": lambda: system.app_name,
+                   "timer": lambda: countdown.NAMES[system.timer.state],
+                   "screen": lambda: "on" if system.screen_on else "off"}[what]
+            await until(lambda: got() == want, lambda: "expect: want %s, got %s" % (arg, got()))
         elif cmd == "wifikey":
             import network
             name, _, key = arg.partition("=")

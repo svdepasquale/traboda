@@ -47,6 +47,9 @@ def statusbar(sys, title=None):
     if sys.wifi_connected():
         _wifi_glyph(x - 14, 3)
         x -= 18
+    if sys.timer.state:                 # the countdown runs (cyan), waits (yellow) or rings
+        _timer_glyph(x - 11, 2, (CYAN, YELLOW, RED)[sys.timer.state - 1])
+        x -= 15
     if sys.audio.playing:
         gfx.text("♪", x, 1, ACCENT if not sys.audio.paused else DIM, align=-1)
         x -= 12
@@ -61,6 +64,14 @@ def _battery_glyph(x, y, pct, charging):
         gfx.line(x + 9, y + 1, x + 6, y + 5, YELLOW)
         gfx.line(x + 6, y + 5, x + 10, y + 4, YELLOW)
         gfx.line(x + 10, y + 4, x + 7, y + 8, YELLOW)
+
+
+def _timer_glyph(x, y, color):
+    """A stopwatch, 11x13: static, the bar is not redrawn every second."""
+    gfx.fill_rect(x + 4, y + 1, 3, 2, color)
+    gfx.circle(x + 5, y + 8, 5, color)
+    gfx.vline(x + 5, y + 5, 4, color)
+    gfx.hline(x + 5, y + 8, 3, color)
 
 
 def _wifi_glyph(x, y):

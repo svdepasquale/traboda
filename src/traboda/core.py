@@ -7,6 +7,8 @@ frames with sys.show(). Global keys, handled here so every app gets them for fre
   play held       -> quick panel (volume, brightness, LEDs, standby), then REDRAW
   play/prev/next  -> music transport whenever a track is loaded, unless the app sets
                      MEDIA_KEYS = True to use them itself (games)
+The countdown timer is the core's too (sys.timer): it counts whatever app is open, and at
+zero the core opens Clock, which rings.
 """
 
 import asyncio
@@ -17,6 +19,7 @@ import time
 from . import board, settings, tz, ui
 from . import buttons as B
 from . import gfx
+from .countdown import RING, Countdown
 
 HOME = 5
 REDRAW = 6
@@ -35,6 +38,7 @@ class System:
         self.errors = []
         settings.load()
         tz.zone = settings.get("tz")
+        self.timer = Countdown(settings.get("timer_s", 300))
         self.i2c = board.i2c()
         from .aw9523 import AW9523
         from . import power
@@ -347,6 +351,21 @@ class System:
             n += 1
             await asyncio.sleep_ms(500)
 
+    async def _timer_task(self):
+        """Rings the countdown at zero, then asks for Clock until it is the app open: Clock
+        plays the alarm and wakes the screen. Asking again, not once, also covers an app that
+        asks for another one meanwhile, and Clock left by a B held as the timer ran out. Never
+        while Clock is open: reopening it would stop its stopwatch and pomodoro. With the
+        quick panel over Clock, the alarm starts when the panel closes."""
+        while True:
+            try:
+                self.timer.expire(time.ticks_ms())
+                if self.timer.state == RING and self.app_name != "clock":
+                    self.request_app("clock")
+            except Exception as e:  # noqa: BLE001 - the alarm must not end this task
+                self._err("timer: %s" % e)
+            await asyncio.sleep_ms(100)
+
     def kick_wifi(self):
         """Ask the Wi-Fi service to try the saved networks now."""
         self._wifi_kick = True
@@ -450,6 +469,10 @@ class System:
             await self.standby()
 
     async def standby(self):
+        if self.timer.pending() and await ui.dialog(
+                self, "Timer in corso", "In standby il badge non conta il tempo: il timer di "
+                "Orologio si perde.", ("Annulla", "Standby")) != 1:
+            return
         gfx.clear(ui.BG)
         gfx.text("A dopo!", 160, 100, ui.TEXT, "title", align=1)
         gfx.text("premi un tasto per riaccendere", 160, 132, ui.DIM, align=1)
@@ -477,6 +500,8 @@ class System:
             sys.print_exception(e)
             self.claim_media = False
             self._err("%s: %s" % (name, e))
+            if name == "clock" and self.timer.state == RING:
+                self.timer.reset()   # or a Clock that fails as it rings reopens for ever
             self._home = False    # a crash while leaving must still be read
             await ui.dialog(self, "Errore in %s" % name, "%s: %s" % (type(e).__name__, e))
         finally:
@@ -495,6 +520,7 @@ class System:
         asyncio.create_task(self._led_task())
         asyncio.create_task(self._status_task())
         asyncio.create_task(self._wifi_task())
+        asyncio.create_task(self._timer_task())
         self.mount_sd()
         while True:
             name = self._requested_app or "home"
