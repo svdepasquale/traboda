@@ -11,7 +11,8 @@ the OS and drops to the REPL. tools/dev.py and tools/companion.py speak this pro
   @@TRB stats <json>          data for the Companion app (CPU, RAM, battery, track...)
   @@TRB app <name>            open an app
   @@TRB wifi <json>           {"ssid": ..., "password": ...}: save and join a network
-  @@TRB info                  -> @@INFO <json> (version, app, errors, battery, heap, uptime)
+  @@TRB info                  -> @@INFO <json> (version, app, errors, battery, heap, uptime,
+                                 screen on or off, the countdown timer's state)
 """
 
 import binascii
@@ -82,7 +83,9 @@ class HostLink:
             import gc
             import time
             from . import VERSION, net
+            from .countdown import NAMES
             info = {"version": VERSION, "app": s.app_name, "errors": s.errors[-10:],
+                    "screen": "on" if s.screen_on else "off", "timer": NAMES[s.timer.state],
                     "battery": s.battery, "charging": s.charging, "heap": gc.mem_free(),
                     "uptime_s": time.ticks_diff(time.ticks_ms(), s._started) // 1000,
                     "wifi": net.status, "ip": net.ip(), "sd": s.sd_mounted,
