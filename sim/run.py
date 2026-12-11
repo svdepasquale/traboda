@@ -16,6 +16,7 @@ STEPS, comma separated:
                     joined too; still not there, the run ends with a traceback (smoke fails)
   wifikey:NAME=KEY  give the fake network NAME a new key (NAME= open; NAME=- out of reach)
   screen:off        turn the screen off, as the idle timeout does
+  setting:KEY=JSON  set a setting (no commas in JSON); apps read most of them as they open
   expect:WHAT=VALUE wait up to 5 s for app=NAME (the app open), timer=STATE (the countdown:
                     idle run pause ring) or screen=on|off; then fails as net: does
 STEPS may be "@file": steps read from a file, one per line or comma separated.
@@ -148,6 +149,11 @@ async def scenario(system):
             want, _, name = arg.partition("=")
             await until(lambda: net.status == want and (not name or net.ssid == name),
                         lambda: "net: want %s, got %s %s" % (arg, net.status, net.ssid))
+        elif cmd == "setting":
+            import json
+            from traboda import settings
+            key, _, value = arg.partition("=")
+            settings.set(key, json.loads(value))
         elif cmd == "screen":
             if arg != "off":
                 raise ValueError("screen:off only: a key wakes it")

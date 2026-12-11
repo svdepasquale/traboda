@@ -124,6 +124,9 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
 * `sys.timer`: Clock's countdown (`traboda.countdown`), kept by the core so it counts
   whatever app is open; at zero the core asks for Clock (your app sees HOME), which rings.
   `pending()` is True while one is set: say it is lost before anything that reboots.
+* `traboda.qr`: `encode(text)` gives a QR code as rows of 0/1 (byte mode, versions 1 to
+  6: up to 134 bytes of UTF-8), `cached(text)` the same, remembered for the last text
+  (encoding takes up to 0.8 s on the badge); draw 4 light modules around it.
 * `traboda.settings`: `get(key, default)`, `set(key, value, save_now=True)`,
   `score(game_id, value=None)` (best score; records a new best).
 * `traboda.net`: `connected() ip() rssi() scan()` (blocking ~2.5 s: draw "searching"
@@ -161,7 +164,8 @@ Steps: `app:NAME`, `wait:MS`, `key:NAME` (tap: PRESS, RELEASE, CLICK), `hold:NAM
 still not there, the run ends with a traceback, so smoke fails on it), `wifikey:NAME=KEY`
 (gives a fake network a new key: `NAME=` open, `NAME=-` out of reach), `screen:off` (as
 the idle timeout does), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
-`expect:screen=on` (each waits up to 5 s, then fails like `net:`). STEPS may be
+`expect:screen=on` (each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
+(no commas in it; most apps read settings as they open). STEPS may be
 `@file` (one step per line): the unix port crashes on arguments of 256 characters
 or more. Fakes live in `sim/fake/` (Wi-Fi with six networks, each with its own key in
 `network.KEYS`, two out of reach, a join timing out after 2 s instead of 15; BLE with five

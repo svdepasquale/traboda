@@ -35,7 +35,7 @@ Pinout, quirks and what was measured on a real badge: [docs/hardware.md](docs/ha
 | Retro-Go | boots the stock emulators (NES, Game Boy/Color, Master System/Game Gear, PC Engine, Lynx, SNES, Doom); exiting Retro-Go comes back here |
 | Luci | LED studio: effects, colours, brightness, speed, torch |
 | Orologio | big clock, timer with the LED strip as progress (it keeps counting in other apps and rings at zero), stopwatch, pomodoro |
-| Badge | conference name tag with your nickname and a matching LED animation |
+| Badge | conference name tag with your nickname and a matching LED animation; one style adds a QR code of a link or any text |
 | Synth | seven-note instrument on the keys plus an 8-step sequencer on the LEDs |
 | NFC | reads ISO 14443-A cards and tags (UID, type, NTAG/Ultralight NDEF, MIFARE Classic default keys), saves dumps, writes URL/text to NTAG stickers. Hold cards over the Cyber Saiyan logo, where the antenna coil is |
 | Wi-Fi | scan, connect with an on-screen keyboard, saved networks, channel chart, NTP |

@@ -1,18 +1,26 @@
 """Name tag: your nickname in big letters, a tagline, a scrolling line and a matching LED
-show, in three styles. The screen stays on while the badge is shown."""
+show, in four styles; the fourth adds a QR code of a link or any text you type. The screen
+stays on while the badge is shown."""
 
 import time
 
 from .. import buttons as B
-from .. import gfx, icons, settings, ui
+from .. import gfx, icons, qr, settings, ui
 from ..display import rgb
 
 TITLE = "Badge"
 ICON = "badge"
 MEDIA_KEYS = False
 
-STYLES = ("RomHack", "Neon", "Ciao!")
-STYLE_LEDS = (("wave", (255, 45, 111)), ("comet", (45, 226, 230)), ("breathe", (255, 45, 111)))
+STYLES = ("RomHack", "Neon", "Ciao!", "QR")
+QR_STYLE = 3
+STYLE_LEDS = (("wave", (255, 45, 111)), ("comet", (45, 226, 230)), ("breathe", (255, 45, 111)),
+              ("breathe", (45, 226, 230)))
+QR_TEXT = "https://badge.romhack.io"
+QR_MAX = qr.capacity(qr.MAX_VERSION, qr.L)      # bytes: accented letters take 2, the euro 3
+QR_TOP = 18                 # the code sits between the status bar and the footer
+QR_PENDING = "Genero il QR…"  # shown in the square until the code is encoded
+QR_H = 204
 MARQUEE = "Fermami e parliamo di hacking  •  RomHack Camp 2026"
 HINTS = [("A", "Modifica"), ("◄►", "Stile"), ("B", "Esci")]
 HINT_MS = 4000
@@ -23,7 +31,7 @@ _SIZES = (("large", 3), ("title", 3), ("large", 2), ("title", 2), ("large", 1), 
 _INK = rgb(24, 24, 36)
 _GRID = rgb(150, 30, 170)
 _BANDS = ((ui.ACCENT_DARK, ui.ACCENT, ui.WHITE), (ui.BLACK, ui.ACCENT, ui.CYAN),
-          (ui.PANEL, ui.LINE, ui.WHITE))         # marquee: background, top line, text
+          (ui.PANEL, ui.LINE, ui.WHITE), (ui.BLACK, ui.CYAN, ui.WHITE))  # marquee: bg, line, text
 
 icons.register("quote", (
     "................",
@@ -61,6 +69,24 @@ icons.register("brush", (
     "................",
     "................",
 ))
+icons.register("qrcode", (
+    "................",
+    ".wwwwwwwwwwwwww.",
+    ".wkkkkkwwkkkkkw.",
+    ".wkwwwkwwkwwwkw.",
+    ".wkwkwkwwkwkwkw.",
+    ".wkwwwkwwkwwwkw.",
+    ".wkkkkkwwkkkkkw.",
+    ".wwwwwwwwwwwwww.",
+    ".wwwwwwkwkwwkww.",
+    ".wkkkkkwwwkwwkw.",
+    ".wkwwwkwkwwkkww.",
+    ".wkwkwkwwkwwwkw.",
+    ".wkwwwkwkwkkwkw.",
+    ".wkkkkkwwwwkwww.",
+    ".wwwwwwwwwwwwww.",
+    "................",
+))
 icons.register("ticker", (
     "................",
     "................",
@@ -88,8 +114,8 @@ def _text(s, x, y, color, f, k):
         gfx.text_scaled(s, x, y, color, f, k, align=1)
 
 
-def _name(s, cy, color, maxw, maxh, shadow=None):
-    """The nickname centred on (160, cy), as large as fits in maxw x maxh."""
+def _name(s, cy, color, maxw, maxh, shadow=None, cx=160):
+    """The nickname centred on (cx, cy), as large as fits in maxw x maxh."""
     if len(s) * 8 > maxw:
         s = gfx.ellipsize(s, maxw)
     f, k, h = "text", 1, 16
@@ -100,8 +126,8 @@ def _name(s, cy, color, maxw, maxh, shadow=None):
             break
     y = cy - h // 2
     if shadow is not None:
-        _text(s, 160 + k, y + k, shadow, f, k)
-    _text(s, 160, y, color, f, k)
+        _text(s, cx + k, y + k, shadow, f, k)
+    _text(s, cx, y, color, f, k)
 
 
 def _tag_lines(s, maxw=300):
@@ -124,7 +150,51 @@ def _tagline(tag, cy, color):
         gfx.text(line, 160, y + h * i, color, f, align=1)
 
 
-def _draw(style, nick, tagline):
+def _qr_box(text):
+    """(px, side, x, y) of the white square for text: modules of px pixels, the quiet zone
+    of 4 included, right-aligned and centred between status bar and footer."""
+    picked = qr.choose(len(text.encode()))
+    n = 17 + 4 * (picked[0] if picked else qr.MAX_VERSION) + 8
+    px = QR_H // n
+    side = n * px
+    return px, side, 316 - side, QR_TOP + (QR_H - side) // 2
+
+
+def _qr_code(text, make=False):
+    """The matrix for text, or the line the white square shows instead."""
+    n = len(text.encode())
+    if not n:
+        return "Nessun testo: A, poi Codice QR"
+    if n > QR_MAX:
+        return "Testo troppo lungo per un QR"
+    return qr.cached(text, make) or QR_PENDING
+
+
+def _draw_qr(text, code):
+    px, side, x0, y0 = _qr_box(text)
+    gfx.fill_rect(x0, y0, side, side, ui.WHITE)
+    if isinstance(code, str):
+        lines = gfx.wrap(code, side - 16)
+        for i, line in enumerate(lines):
+            gfx.text(line, x0 + side // 2, y0 + side // 2 + (2 * i - len(lines)) * 8, _INK,
+                     align=1)
+        return
+    x0 += 4 * px
+    y0 += 4 * px
+    for y, row in enumerate(code):          # one rectangle per horizontal run
+        x, n = 0, len(row)
+        while x < n:
+            if row[x]:
+                s = x
+                while x < n and row[x]:
+                    x += 1
+                gfx.fill_rect(x0 + s * px, y0 + y * px, (x - s) * px, px, _INK)
+            else:
+                x += 1
+
+
+def _draw(style, nick, tagline, code=None):
+    """code: Style QR's matrix, or the line its white square shows instead."""
     if style == 0:
         tag = _tag_lines(tagline, 288)
         gfx.gradient_v(0, 18, 320, 204, (46, 8, 38), (10, 12, 24))
@@ -146,7 +216,7 @@ def _draw(style, nick, tagline):
         gfx.hline(0, 158, 320, ui.ACCENT)
         _name(nick, 70, ui.CYAN, 300, 96, ui.ACCENT)
         _tagline(tag, 137, ui.YELLOW)
-    else:
+    elif style == 2:
         tag = _tag_lines(tagline)
         band = 178 if len(tag[1]) > 1 else 190
         gfx.fill_rect(0, 18, 320, 66, ui.ACCENT)
@@ -156,6 +226,20 @@ def _draw(style, nick, tagline):
         _name(nick, (84 + band) // 2, _INK, 300, band - 92)
         gfx.fill_rect(0, band, 320, ui.FOOTER_Y - band, ui.ACCENT)
         _tagline(tag, (band + ui.FOOTER_Y) // 2, ui.WHITE)
+    else:
+        text = settings.get("badge_qr", QR_TEXT)
+        gfx.gradient_v(0, 18, 320, 204, (10, 12, 24), (46, 8, 38))
+        x0 = _qr_box(text)[2]
+        cx, colw = x0 // 2, x0 - 12
+        gfx.text("ciao, sono", cx, 30, ui.ACCENT, align=1)
+        _name(nick, 86, ui.WHITE, colw, 64, ui.ACCENT, cx)
+        lines = gfx.wrap(tagline, colw) if tagline else []
+        if len(lines) > 3:
+            lines = lines[:2] + [gfx.ellipsize(" ".join(lines[2:]), colw)]
+        for i, line in enumerate(lines):
+            gfx.text(line, cx, 130 + 18 * i, ui.CYAN, align=1)
+        gfx.text("inquadrami ►", cx, 196, ui.DIM, align=1)
+        _draw_qr(text, code)
 
 
 def _leds(sys, style):
@@ -195,7 +279,8 @@ async def _show(sys):
             width = len(text) * 8
             loop = text * (42 // max(1, len(text)) + 2)
             _leds(sys, style)
-            _draw(style, settings.get("nickname"), settings.get("tagline"))
+            code = _qr_code(settings.get("badge_qr", QR_TEXT)) if style == QR_STYLE else None
+            _draw(style, settings.get("nickname"), settings.get("tagline"), code)
             ui.statusbar(sys)
             clock = sys.clock_text()
             clock_due = time.ticks_add(now, 1000)
@@ -217,6 +302,11 @@ async def _show(sys):
                 sys.show()
             else:
                 sys.show(ui.FOOTER_Y, 240)
+        if full and code == QR_PENDING:          # the frame is up: now the slow part
+            text = settings.get("badge_qr", QR_TEXT)
+            code = _qr_code(text, True)
+            _draw_qr(text, code)
+            sys.show(QR_TOP, QR_TOP + QR_H)
         full = False
         if time.ticks_diff(now, clock_due) >= 0:
             clock_due = time.ticks_add(now, 1000)
@@ -262,6 +352,8 @@ def _items():
                 choices=list(STYLES), tag="style"),
         ui.Item("Scritta", gfx.ellipsize(marquee or "spenta", 150), "ticker", tag="marquee"),
         ui.Item("LED animati", settings.get("badge_leds", True), "lights", "toggle", tag="leds"),
+        ui.Item("Codice QR", gfx.ellipsize(settings.get("badge_qr", QR_TEXT) or "vuoto", 150),
+                "qrcode", tag="qr"),
     ]
 
 
@@ -284,6 +376,22 @@ async def _type(sys, tag):
         s = await ui.keyboard(sys, "Motto", settings.get("tagline"), max_len=48)
         if s is not None:
             settings.set("tagline", s.strip())
+    elif tag == "qr":
+        text = settings.get("badge_qr", QR_TEXT)
+        while True:
+            s = await ui.keyboard(sys, "Codice QR", text, max_len=QR_MAX)
+            if s is None:
+                return
+            s = s.strip()
+            n = len(s.encode())
+            if n <= QR_MAX:
+                settings.set("badge_qr", s)
+                return
+            await ui.dialog(sys, "Codice QR", "Troppo lungo: %d byte, al massimo %d. Le lettere "
+                            "accentate contano 2, € 3." % (n, QR_MAX))
+            if sys.leaving():
+                return
+            text = s
     else:
         s = await ui.keyboard(sys, "Scritta scorrevole", settings.get("badge_marquee", MARQUEE))
         if s is not None:
