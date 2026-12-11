@@ -4,7 +4,7 @@ main.py calls traboda.main(). Hold B while powering on (or resetting) to skip th
 stay at the MicroPython REPL; Ctrl-C over USB stops a running OS the same way.
 """
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def _splash(system):
