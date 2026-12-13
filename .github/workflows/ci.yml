@@ -12,6 +12,7 @@ permissions:
 jobs:
   firmware:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Tag and digest change together: the digest wins, so a tag-only bump keeps the old IDF.
     container: espressif/idf:v5.5.6@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84
     steps:
@@ -39,6 +40,7 @@ jobs:
 
   simulator:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +77,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [firmware, simulator]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write   # gh release create
     steps:
