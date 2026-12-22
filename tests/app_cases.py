@@ -15,6 +15,8 @@ sys.path.insert(0, ROOT + "/sim/fake")
 
 import asyncio  # noqa: E402
 import os  # noqa: E402
+import struct  # noqa: E402
+import vfs  # noqa: E402
 
 import simpaths  # noqa: E402
 import simtext  # noqa: E402
@@ -191,7 +193,63 @@ async def resume_2048(system):
         "a game stopped at 2048 is kept"
 
 
-CASES = (pause_box, reaction_scores, resume_2048)
+class RamDisk:
+    """A block device in RAM, for a FAT card."""
+
+    def __init__(self, blocks):
+        self.data = bytearray(512 * blocks)
+
+    def readblocks(self, n, buf, off=0):
+        at = n * 512 + off
+        buf[:] = self.data[at:at + len(buf)]
+
+    def writeblocks(self, n, buf, off=0):
+        at = n * 512 + off
+        self.data[at:at + len(buf)] = buf
+
+    def ioctl(self, op, arg):
+        return {4: len(self.data) // 512, 5: 512}.get(op, 0)
+
+
+async def file_times(system):
+    """File > Info: a card keeps the local time of the computer that wrote it, the internal
+    memory the badge's UTC clock."""
+    from traboda import tz
+    from traboda.apps import files
+    tz.zone = "Europe/Rome"
+    disk = RamDisk(256)
+    vfs.VfsFat.mkfs(disk)
+    vfs.mount(vfs.VfsFat(disk), "/fatcard")
+    os.mkdir("/fatcard/music")
+    for name in ("/fatcard/SUMMER.WAV", "/fatcard/music/WINTER.WAV"):
+        with open(name, "wb") as f:
+            f.write(b"x")
+    vfs.umount("/fatcard")
+    for entry, month, day in ((b"SUMMER  WAV", 10, 12), (b"WINTER  WAV", 12, 1)):
+        at = disk.data.find(entry)
+        struct.pack_into("<HH", disk.data, at + 22, 15 << 11 | 30 << 5,
+                         (2026 - 1980) << 9 | month << 5 | day)     # 15:30, as FAT stores it
+    vfs.mount(vfs.VfsFat(disk), "/fatcard")
+    try:
+        real, paths.SD = paths.SD, "/fatcard"
+        got = files._modified("/fatcard/SUMMER.WAV")
+        assert got == "12 ott 2026, 15:30", "on the card, summer: %s" % got
+        got = files._modified("/fatcard/music/WINTER.WAV")
+        assert got == "1 dic 2026, 15:30", "on the card, winter: %s" % got
+    finally:
+        paths.SD = real
+        vfs.umount("/fatcard")
+    os.mkdir(paths.data("sd-copy"))         # not the card, for all its name
+    for name in (paths.data("here.txt"), paths.data("sd-copy/here.txt")):
+        before = tz.now()
+        with open(name, "w") as f:
+            f.write("x")
+        got, after = files._modified(name), tz.now()
+        assert got in ["%d %s %d, %02d:%02d" % (t[2], tz.MONTHS[t[1] - 1], t[0], t[3], t[4])
+                       for t in (before, after)], "internal memory: %s, now %s" % (got, after)
+
+
+CASES = (pause_box, reaction_scores, resume_2048, file_times)
 
 
 def mkdirs(path):

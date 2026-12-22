@@ -580,7 +580,9 @@ async def _hex(sys, path, name, size):
 def _modified(path):
     try:
         mtime = os.stat(path)[8]
-        t = time.gmtime(mtime + tz.offset_minutes(mtime) * 60)
+        if path != paths.SD and not path.startswith(paths.SD + "/"):
+            mtime += tz.offset_minutes(mtime) * 60  # UTC; FAT keeps the writer's local time
+        t = time.gmtime(mtime)
     except (OSError, OverflowError, ValueError):    # a FAT date before the 2000 epoch
         return None
     if not 2025 <= t[0] < 2100:             # written before the clock was set
