@@ -23,8 +23,9 @@ STEPS, comma separated:
   setting:KEY=JSON  set a setting (no commas in JSON); apps read most of them as they open
   expect:WHAT=VALUE wait up to 5 s for app=NAME (the app open), timer=STATE (the countdown:
                     idle run pause ring), screen=on|off, leds=on|off (any lit), toast=TEXT
-                    (the notification on the lit screen, empty for none) or
-                    setting.KEY=VALUE; then fails as net: does
+                    (the notification on the lit screen, empty for none),
+                    setting.KEY=VALUE or text=PART (in a string on the screen, no commas);
+                    then fails as net: does
 STEPS may be "@file": steps read from a file, one per line or comma separated.
 Then: python3 sim/topng.py OUTDIR  ->  OUTDIR/LABEL.png (2x, with the LED strip)
 """
@@ -41,6 +42,7 @@ import os  # noqa: E402
 
 import simpaths  # noqa: E402
 import simstate  # noqa: E402
+import simtext  # noqa: E402
 
 simpaths.FIXTURES = ROOT + "/sim/fixtures"
 OUT = sys.argv[1]
@@ -96,8 +98,10 @@ for name in ("Daft_Punk-Around_the_World.wav", "Ennio_Morricone-Il_Buono.wav", "
 import asyncio  # noqa: E402
 import time  # noqa: E402
 
-from traboda import buttons, countdown  # noqa: E402
+from traboda import buttons, countdown, gfx  # noqa: E402
 from traboda.core import System  # noqa: E402
+
+simtext.attach(gfx)
 
 
 def snap(system, label):
@@ -184,7 +188,8 @@ async def scenario(system):
                    "leds": lambda: "on" if any(any(c) for c in simstate.leds) else "off",
                    "toast": lambda: system._toast[0] if system._toast and system.screen_on
                    else "",
-                   "setting": lambda: str(settings.get(key))}[kind]
+                   "setting": lambda: str(settings.get(key)),
+                   "text": lambda: want if simtext.shows(want) else list(simtext.drawn)}[kind]
             await until(lambda: got() == want, lambda: "expect: want %s, got %s" % (arg, got()))
         elif cmd == "wifikey":
             import network
