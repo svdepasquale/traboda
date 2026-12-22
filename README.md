@@ -43,7 +43,7 @@ Pinout, quirks and what was measured on a real badge: [docs/hardware.md](docs/ha
 | Meteo | Open-Meteo forecast for Italian cities, cached offline |
 | Companion | your Mac's CPU, RAM, battery and now-playing, pushed over USB by `tools/companion.py` (macOS) |
 | File | browse the internal memory and the SD card, view, delete, play |
-| Impostazioni | screen, audio, LEDs, time zone and manual clock, key test, system info, standby |
+| Impostazioni | screen, audio, LEDs, time zone and manual clock, key test, system info, standby (also automatic, on battery, if you set a time) |
 
 Quick panel (hold play) anywhere: volume, brightness, LEDs, speaker, standby.
 

@@ -19,6 +19,7 @@ DEFAULTS = {
     "led_color": [255, 45, 111],
     "leds_on": True,
     "sleep_after": 60,           # seconds of inactivity before the screen turns off, 0 = never
+    "standby_after": 0,          # seconds forgotten on battery before standby, 0 = never
     "tz": "Europe/Rome",         # "Europe/Rome" (EU DST rule) or "UTC+HH:MM"
     "wifi": [],                  # [[ssid, password], ...]
     "wifi_auto": True,

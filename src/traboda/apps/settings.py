@@ -15,6 +15,7 @@ LIST_Y = 52                         # where ui.menu puts its first row
 LIST_END = LIST_Y + 6 * ui.ROW_H
 
 SLEEP = (("30 s", 30), ("1 min", 60), ("2 min", 120), ("5 min", 300), ("mai", 0))
+STANDBY = ("15 min", "30 min", "60 min", "mai")
 ZONES = (tuple("UTC-%02d:00" % h for h in range(12, 0, -1))
          + ("UTC", "Europe/London", "UTC+01:00", "Europe/Rome", "UTC+02:00", "Europe/Athens")
          + tuple("UTC+%02d:00" % h for h in range(3, 15)))
@@ -229,14 +230,19 @@ async def _screen(nav):
     if cur not in secs:
         names.append("%d s" % cur)
         secs.append(cur)
+    standby = settings.get("standby_after")
     items = [ui.Item("Luminosità", display.brightness, "set_screen", "slider", step=10, lo=5, tag="brightness"),
              ui.Item("Spegnimento automatico", names[secs.index(cur)], "power", "choice", choices=names,
-                     tag="sleep_after")]
+                     tag="sleep_after"),
+             ui.Item("Standby automatico", "%d min" % (standby // 60) if standby else "mai", "power",
+                     "choice", choices=STANDBY, tag="standby_after")]
 
     def changed(it):
         if it.tag == "brightness":
             display.set_brightness(it.value)
             settings.set("brightness", it.value, False)
+        elif it.tag == "standby_after":
+            settings.set(it.tag, 0 if it.value == "mai" else 60 * int(it.value.split()[0]), False)
         else:
             settings.set("sleep_after", secs[names.index(it.value)], False)
 
@@ -244,6 +250,8 @@ async def _screen(nav):
         "brightness": "Si regola anche dal pannello rapido: tieni premuto ►‖.",
         "sleep_after": "Senza tasti premuti per questo tempo lo schermo si spegne; un tasto lo "
                        "riaccende.",
+        "standby_after": "A batteria, senza tasti, musica, timer o Bluetooth: tutto spento, un tasto "
+                         "riavvia il badge.",
     })
 
 

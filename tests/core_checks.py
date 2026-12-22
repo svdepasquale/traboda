@@ -7,7 +7,9 @@ Runs a System on the simulator's fakes, with its files in TMPDIR, and checks tha
 - the music goes on past a WAV it cannot play, and keeps the error of one the user picked;
 - mount_sd() finds the files of a card put back or swapped with the badge on, says so when it
   is gone, and stops a track paused on the old card, which the Walkman's deck plays again;
-- an app or a game that was closed is unloaded: neither sys.modules nor its package keeps it.
+- an app or a game that was closed is unloaded: neither sys.modules nor its package keeps it;
+- "Standby automatico" waits for the whole time with nothing going on, and a low battery is
+  said once per discharge.
 """
 
 import sys
@@ -26,6 +28,7 @@ import simstate  # noqa: E402
 
 import traboda  # noqa: E402
 import traboda.apps  # noqa: E402
+import traboda.core  # noqa: E402
 from traboda import buttons, paths, settings  # noqa: E402
 from traboda.core import System  # noqa: E402
 
@@ -228,10 +231,84 @@ async def unload(system):
     assert not system.errors, system.errors
 
 
+class FastForward:
+    """asyncio for the core, with its pauses added up instead of waited for."""
+    ms = 0
+
+    @staticmethod
+    async def sleep_ms(ms):
+        FastForward.ms += ms
+        await asyncio.sleep_ms(0)
+
+
+async def forgotten(system):
+    went, said = [], []
+
+    async def idle(seconds):
+        """That long in the status task's time: did it go to standby, what did it notify."""
+        went.clear()
+        said.clear()
+        end = FastForward.ms + seconds * 1000
+        while FastForward.ms < end:
+            await asyncio.sleep_ms(0)
+        return bool(went), len(said)
+
+    real = system.power.standby
+    system.power.standby = lambda *a: went.append(a)
+    system.notify = lambda text, *a: said.append(text)
+    traboda.core.asyncio = FastForward
+    simstate.usb = False
+    system.audio.close()
+    status = asyncio.create_task(system._status_task())
+
+    assert await idle(3600) == (False, 0), "off by default: went to standby"
+    settings.set("standby_after", 900)
+    settings.set("nickname", "Ada", False)      # not saved yet, as from the quick panel
+    system.buttons.last_activity += 1           # a key
+    assert await idle(890) == (False, 0), "went to standby early"
+    assert await idle(20) == (True, 0), "forgotten on battery: still on after 15 min"
+    settings.load()
+    assert settings.get("nickname") == "Ada", "standby lost a setting"
+
+    def usb(on):
+        simstate.usb = on
+
+    def sound(on):
+        system.audio.playing = on
+        system.audio._open(8000, 1) if on else system.audio.close()
+
+    def timer(on):
+        system.timer.start(0) if on else system.timer.reset()
+
+    def app(on):
+        system.app_name = "ble" if on else None
+
+    for busy in (usb, sound, timer, app):
+        busy(True)
+        assert await idle(1000) == (False, 0), "standby with %s" % busy.__name__
+        busy(False)
+        assert await idle(880) == (False, 0), "standby soon after %s" % busy.__name__
+        assert await idle(40) == (True, 0), "no standby after %s" % busy.__name__
+    settings.set("standby_after", 0)
+
+    # volts, on USB, notices: once on the way down, again only after a charge
+    for volts, plugged, want in ((3.80, False, 0), (3.55, False, 1), (3.54, False, 0),
+                                 (3.61, False, 0), (3.55, False, 0), (3.55, True, 0),
+                                 (3.55, False, 1), (3.70, False, 0), (3.55, False, 1)):
+        simstate.battery_volts, simstate.usb = volts, plugged
+        got = await idle(65)
+        assert got == (False, want), "battery at %s V, USB %s: %s" % (volts, plugged, said)
+
+    status.cancel()
+    traboda.core.asyncio = asyncio
+    system.power.standby = real
+    del system.notify
+
+
 async def main(tmp):
     paths.ROOT, paths.SD = tmp, tmp + "/sd"
     system = System()
-    for check in (leds_off, bad_track, sd_swap, unload):
+    for check in (leds_off, bad_track, sd_swap, unload, forgotten):
         await check(system)
         print("core %s ok" % check.__name__)
 

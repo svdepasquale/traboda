@@ -122,7 +122,9 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
 * `sys.battery` (percent or None), `sys.charging`, `sys.wifi_connected()`,
   `sys.clock_text()`, `sys.power` (module: `battery_volts()`, `sd_present()`,
   `standby()`), `await sys.standby()` (asks first when the countdown timer is set: a deep
-  sleep loses it).
+  sleep loses it). "Standby automatico", when the user sets it, does not ask: an app at work
+  with no key pressed holds it off, and the screen on, with
+  `sys.buttons.last_activity = time.ticks_ms()`.
 * `sys.timer`: Clock's countdown (`traboda.countdown`), kept by the core so it counts
   whatever app is open; at zero the core asks for Clock (your app sees HOME), which rings.
   `pending()` is True while one is set: say it is lost before anything that reboots.

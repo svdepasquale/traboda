@@ -27,6 +27,8 @@ from .countdown import RING, Countdown
 HOME = 5
 REDRAW = 6
 TOAST_MS = 2500         # how long a notification stays on the lit screen
+STATUS_MS = 500         # period of the status task
+LOW_BATTERY = 10        # percent
 
 
 class System:
@@ -82,6 +84,9 @@ class System:
         self._home = False           # HOME latched until the app returns
         self._wifi_kick = False
         self._last_status = 0
+        self._idle = 0               # ms with nothing going on, for the automatic standby
+        self._idle_key = 0           # last_activity when it started
+        self._low_said = False
         self._started = time.ticks_ms()
         from .hostlink import HostLink
         self.hostlink = HostLink(self)
@@ -357,14 +362,43 @@ class System:
                     self.battery = self.power.battery_percent()
                 if n % 10 == 0:
                     self.charging = self.power.usb_connected()
+                if n % 60 == 0:
+                    self._check_battery()
                 if self._toast and self.screen_on \
                         and time.ticks_diff(self._toast[1], time.ticks_ms()) <= 0:
                     self._toast = None
                     self._redraw = True
+                self._check_idle()
             except Exception as e:  # noqa: BLE001
                 self._err("status: %s" % e)
             n += 1
-            await asyncio.sleep_ms(500)
+            await asyncio.sleep_ms(STATUS_MS)
+
+    def _check_battery(self):
+        """One notice per discharge and per start: a wake from standby is a start, and says it
+        again. A wall charger does not show as charging: the level well up again also counts
+        as a charge."""
+        if self.charging or self.battery >= 2 * LOW_BATTERY:
+            self._low_said = False
+        elif self.battery <= LOW_BATTERY and not self._low_said:
+            self._low_said = True
+            self.notify("Batteria scarica: %d%%" % self.battery)
+
+    def _check_idle(self):
+        """The automatic standby of a badge forgotten on battery. Its time starts again from
+        whatever keeps the badge in use: a key (or an app that counts as one), a computer on
+        the USB, sound, the countdown, and Bluetooth, visible with the screen off too."""
+        key = self.buttons.last_activity
+        if key != self._idle_key or self.charging or self.audio.i2s or self.timer.pending() \
+                or self.app_name == "ble":
+            self._idle_key = key
+            self._idle = 0
+            return
+        self._idle += STATUS_MS
+        after = settings.get("standby_after")
+        if after and self._idle >= after * 1000:
+            settings.save()
+            self.power.standby(self.display, self.leds, self.audio)
 
     async def _timer_task(self):
         """Rings the countdown at zero, then asks for Clock until it is the app open: Clock
