@@ -28,6 +28,7 @@ HOME = 5
 REDRAW = 6
 TOAST_MS = 2500         # how long a notification stays on the lit screen
 STATUS_MS = 500         # period of the status task
+LEAVE_MS = 5000         # what an app gets to close before the automatic standby
 LOW_BATTERY = 10        # percent
 
 
@@ -395,8 +396,11 @@ class System:
             self._idle = 0
             return
         self._idle += STATUS_MS
-        after = settings.get("standby_after")
-        if after and self._idle >= after * 1000:
+        after = settings.get("standby_after") * 1000
+        if after and self._idle >= after:
+            if self.app_name not in (None, "home") and self._idle < after + LEAVE_MS:
+                self._home = True    # out as by HOME first: a game left half way is kept
+                return
             settings.save()
             self.power.standby(self.display, self.leds, self.audio)
 

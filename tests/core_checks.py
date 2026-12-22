@@ -293,6 +293,18 @@ async def forgotten(system):
         busy(False)
         assert await idle(880) == (False, 0), "standby soon after %s" % busy.__name__
         assert await idle(40) == (True, 0), "no standby after %s" % busy.__name__
+
+    # an app open: it is asked to leave first, as by HOME, and gets a few seconds for it
+    system.app_name = "games"
+    system.buttons.last_activity += 1
+    assert await idle(890) == (False, 0) and not system.leaving(), "asked to leave early"
+    assert await idle(13) == (False, 0) and system.leaving(), "not asked to leave before standby"
+    system.app_name, system._home = "home", False
+    assert await idle(2) == (True, 0), "no standby once the app has left"
+    system.app_name = "games"
+    system.buttons.last_activity += 1
+    assert await idle(920) == (True, 0), "an app that does not leave held standby off"
+    system.app_name, system._home = None, False
     settings.set("standby_after", 0)
 
     # volts, on USB, notices: once on the way down, again only after a charge
