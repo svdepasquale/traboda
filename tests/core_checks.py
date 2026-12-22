@@ -4,7 +4,9 @@
 
 Runs a System on the simulator's fakes, with its files in TMPDIR, and checks that:
 - with the LEDs switched off, the boot splash and a notification leave them dark;
-- the music goes on past a WAV it cannot play, and keeps the error of one the user picked.
+- the music goes on past a WAV it cannot play, and keeps the error of one the user picked;
+- mount_sd() finds the files of a card put back or swapped with the badge on, says so when it
+  is gone, and stops a track paused on the old card, which the Walkman's deck plays again.
 """
 
 import sys
@@ -14,8 +16,11 @@ sys.path.insert(0, ROOT + "/src")
 sys.path.insert(0, ROOT + "/sim/fake")
 
 import asyncio  # noqa: E402
+import gc  # noqa: E402
+import os  # noqa: E402
 import struct  # noqa: E402
 
+import machine  # noqa: E402
 import simstate  # noqa: E402
 
 import traboda  # noqa: E402
@@ -75,10 +80,122 @@ async def bad_track(system):
     p.load([])
 
 
+class SDCard:
+    """machine.SDCard as the esp32 port has it: the card is initialised once per object, one
+    that has lost power since answers with an error, and a second object is refused until
+    the first is deinitialised. A card is a bytearray of 512-byte blocks."""
+    slot = None             # the card in the socket
+    ready = None            # the card initialised and never without power since
+    host = False
+
+    def __init__(self, **k):
+        if SDCard.host:
+            raise OSError("ESP_ERR_INVALID_STATE")
+        gc.collect()                # at the worst moment for whoever still uses the old card
+        SDCard.host = True
+        self.init = False
+
+    def deinit(self):
+        SDCard.host = False
+
+    def _ensure(self):
+        if not self.init and SDCard.slot is not None:
+            SDCard.ready = SDCard.slot
+            self.init = True
+        return self.init
+
+    def readblocks(self, n, buf):
+        if not self._ensure():
+            return False
+        if SDCard.ready is None:
+            return -5
+        buf[:] = SDCard.ready[n * 512:n * 512 + len(buf)]
+        return 0
+
+    def writeblocks(self, n, buf):
+        SDCard.ready[n * 512:n * 512 + len(buf)] = buf
+        return 0
+
+    def ioctl(self, op, arg):
+        if op in (1, 4, 5) and not self._ensure():
+            return -1
+        return {4: len(SDCard.slot) // 512 if SDCard.slot else 0, 5: 512}.get(op, 0)
+
+
+def insert(card):
+    SDCard.slot, SDCard.ready = card, None
+
+
+async def sd_swap(system):
+    def card(name):
+        insert(bytearray(512 * 512))
+        sd = SDCard()
+        os.VfsFat.mkfs(sd)
+        os.mount(sd, "/sd")
+        wav("/sd/" + name, 16, 80000)
+        os.umount("/sd")
+        sd.deinit()
+        return SDCard.slot
+
+    power = system.power
+    real = machine.SDCard, power.sd_present, paths.SD
+    machine.SDCard, power.sd_present = SDCard, lambda: SDCard.slot is not None
+    first, second = card("uno.wav"), card("due.wav")
+    paths.SD = "/sd"
+    p, a = system.player, system.audio
+    faults = []                             # tasks that failed with nobody waiting for them
+    loop = asyncio.get_event_loop()
+    loop.set_exception_handler(lambda loop, context: faults.append(context["exception"]))
+    for what, there, want in (("inserted", first, ["uno.wav"]),
+                              ("still there", None, ["uno.wav"]),
+                              ("taken out and put back", first, ["uno.wav"]),
+                              ("swapped", second, ["due.wav"]),
+                              ("taken out", False, None),
+                              ("inserted again", first, ["uno.wav"])):
+        if what == "swapped":
+            p.load(["/sd/uno.wav"])
+            await asyncio.sleep_ms(100)
+            p.play_pause()
+            assert a.playing and a.paused, "the card's track: error %s" % a.error
+        if there is not None:
+            insert(there or None)
+        try:
+            got = os.listdir("/sd") if system.mount_sd() else None
+            for name in got or ():          # a listing can come from what FAT has buffered
+                with open("/sd/" + name, "rb") as f:
+                    f.read()
+        except OSError as e:
+            got = e
+        assert got == want and system.sd_mounted == bool(want), \
+            "card %s: %r, want %r (errors: %s)" % (what, got, want, system.errors)
+        assert not a.playing, "card %s: the old card's track goes on" % what
+        await asyncio.sleep_ms(20)
+        assert not faults, "card %s: %r in a task" % (what, faults)
+
+    # with a queue loaded the Walkman opens on its deck, not on the list read from the card
+    p.load(["/sd/uno.wav"])
+    await asyncio.sleep_ms(100)
+    p.play_pause()
+    assert a.playing and a.paused, "the card's track: error %s" % a.error
+    insert(first)
+    task = asyncio.create_task(system.run_app("music"))
+    await asyncio.sleep_ms(300)
+    system.inject_key(buttons.A)
+    await asyncio.sleep_ms(300)
+    assert a.playing and not a.paused, "card put back, Walkman opened, A: error %s" % a.error
+    system.request_app("home")
+    await task
+    system._requested_app = None
+    assert not faults, "the Walkman on a card put back: %r in a task" % faults
+    p.load([])
+    loop.set_exception_handler(None)
+    machine.SDCard, power.sd_present, paths.SD = real
+
+
 async def main(tmp):
     paths.ROOT, paths.SD = tmp, tmp + "/sd"
     system = System()
-    for check in (leds_off, bad_track):
+    for check in (leds_off, bad_track, sd_swap):
         await check(system)
         print("core %s ok" % check.__name__)
 

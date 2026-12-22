@@ -66,6 +66,7 @@ class Audio:
         self.error = None
         self.ended = False         # set when a track ran to its end by itself
         self._task = None
+        self._file = None          # the track being streamed
         self._stop = False
         self._seek_to = None
         self._b1 = bytearray(1)
@@ -222,6 +223,9 @@ class Audio:
             self._stop = True
             self._task.cancel()
             self._task = None
+        if self._file:              # now, not when the task unwinds: the caller may be about
+            self._file.close()      # to unmount the card it is on
+            self._file = None
         self.playing = False
         self.paused = False
         self.levels = (0.0, 0.0)
@@ -241,7 +245,7 @@ class Audio:
         me = asyncio.current_task()
         f = None
         try:
-            f = open(path, "rb")
+            f = self._file = open(path, "rb")
             rate, channels, bits, size = parse_wav(f)
             if bits != 16:
                 raise ValueError("%d-bit WAV (only 16-bit)" % bits)
@@ -290,7 +294,7 @@ class Audio:
             if self._task is me:                 # a cancelled old stream leaves the new one be
                 self.playing = False
                 self.levels = (0.0, 0.0)
-                self._task = None
+                self._task = self._file = None
 
 
 def _peaks(buf, n, channels):

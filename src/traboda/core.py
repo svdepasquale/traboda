@@ -85,6 +85,7 @@ class System:
         from .hostlink import HostLink
         self.hostlink = HostLink(self)
         self.sd_mounted = False
+        self._sd = None              # the SDCard mounted
 
     def _err(self, msg):
         """Record a service fault for the home badge and @@INFO: a fault that repeats every
@@ -415,8 +416,20 @@ class System:
             self._wifi_kick = False
 
     def mount_sd(self):
+        """Mounts the card if there is one; True when it can be read. Call it on opening what
+        reads the card: this is also where a card swapped with the badge on is noticed."""
+        import os
+        from . import paths
         if self.sd_mounted:
-            return True
+            # a card is initialised once per SDCard: after a swap, or taken out and put back,
+            # it answers nothing until a new one is made
+            if self._sd.readblocks(0, bytearray(512)) == 0:
+                return True
+            if (self.player.current or "").startswith(paths.SD):
+                self.player.stop()          # the file it holds open went with the card
+            os.umount(paths.SD)
+            self._sd.deinit()
+            self.sd_mounted = False
         # two reads 20 ms apart: right after boot the detect line can read low for a moment
         if not self.power.sd_present():
             return False
@@ -425,13 +438,12 @@ class System:
             return False
         try:
             import machine
-            import os
             from machine import Pin
             Pin(board.SD_D3, Pin.OUT, value=1)
             card = machine.SDCard(slot=1, width=1, sck=board.SD_CLK, cmd=board.SD_CMD,
                                   data=(board.SD_D0,))
-            from . import paths
             os.mount(card, paths.SD)
+            self._sd = card
             self.sd_mounted = True
         except Exception as e:  # noqa: BLE001 - no card, or not FAT
             self._err("sd: %s" % e)

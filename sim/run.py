@@ -117,6 +117,13 @@ async def until(ok, why, ms=5000):
         await asyncio.sleep_ms(20)
 
 
+class Card:
+    """What mount_sd() asks of a mounted card: that it still answers."""
+
+    def readblocks(self, n, buf):
+        return 0
+
+
 async def scenario(system):
     await asyncio.sleep_ms(300)
     for step in STEPS.split(","):
@@ -148,6 +155,7 @@ async def scenario(system):
             simstate.battery_volts = float(arg)
         elif cmd == "sd":
             system.sd_mounted = arg != "0"
+            system._sd = Card()
         elif cmd == "env":
             key, _, value = arg.partition("=")
             os.putenv(key, value)

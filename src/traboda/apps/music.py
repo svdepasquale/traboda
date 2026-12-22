@@ -170,8 +170,8 @@ def _leds(sys, here=True):
 
 
 async def _unwind(sys):
-    """Stops the stream and yields once so the cancelled task closes its file before the
-    next one opens."""
+    """Stops the stream and yields once so the cancelled task ends before the next one
+    starts."""
     if sys.audio.playing:
         sys.audio.stop()
         await asyncio.sleep_ms(1)
@@ -191,6 +191,14 @@ async def _advance(sys):
 
 
 # -- library -----------------------------------------------------------------------------
+
+def _mount_sd(sys):
+    """The card may have been put back or swapped since it was last read."""
+    try:
+        sys.mount_sd()
+    except OSError:
+        pass
+
 
 def _audio(name):
     return name.lower().endswith(EXTS) and not name.startswith(".")
@@ -246,10 +254,7 @@ class _Library:
 
     async def scan(self, sys):
         """The SD card's music folder if it has tracks, else the internal one."""
-        try:
-            sys.mount_sd()
-        except OSError:
-            pass
+        _mount_sd(sys)
         name = settings.get("music_dir")
         self.tracks, where = await _scan(paths.sd(name)), "SD"
         if not self.tracks:
@@ -755,6 +760,7 @@ class _Deck:
 async def main(sys):
     lib = _Library()
     try:
+        _mount_sd(sys)              # the deck comes before the list, and may play from the card
         if sys.player.loaded and not await _Deck(sys).run():
             return
         while await _library(sys, lib):
