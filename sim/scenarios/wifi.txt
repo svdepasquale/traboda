@@ -15,7 +15,7 @@ wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,
 wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,key:B,wait:700,snap:uscita,net:off
 # Not connected: Sincronizza ora asks for Wi-Fi; auto-connect toggled off with right.
 wait:800,key:up,key:A,wait:400,snap:serve_wifi,key:A,wait:300,key:up,key:right,wait:300,snap:auto_off,net:off
-# B held inside the password keyboard goes straight back to the launcher.
+# B held inside the password keyboard, still empty, goes straight back to the launcher.
 wait:800,key:A,wait:900,key:A,wait:400,hold:B,wait:500,snap:home,net:off
 # Wrong password: the join fails, Riprova reopens the keyboard with it, one letter less joins.
 wait:800,key:A,wait:900,key:A,wait:400,key:A,key:A,key:play,wait:2600,net:failed=CasaMia,wait:300,snap:fallita,key:A,wait:400,snap:riprova,key:B,key:play,wait:1200,net:connected=CasaMia,snap:connesso

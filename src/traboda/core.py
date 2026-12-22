@@ -3,7 +3,8 @@
 One System object is handed to every app. Apps are modules in traboda.apps with
 TITLE, ICON and `async def main(sys)`; they read keys with `await sys.event()` and push
 frames with sys.show(). Global keys, handled here so every app gets them for free:
-  B held          -> home (apps see a HOME event and return)
+  B held          -> home (apps see a HOME event and return); the on-screen keyboard takes
+                     it to clear the text
   play held       -> quick panel (volume, brightness, LEDs, standby), then REDRAW
   play/prev/next  -> music transport whenever a track is loaded, unless the app sets
                      MEDIA_KEYS = True to use them itself (games)
@@ -66,6 +67,7 @@ class System:
             self._err("battery: %s" % e)
         self.screen_on = True
         self.claim_media = False
+        self.claim_back = False      # B held goes to the screen open (the keyboard), not home
         self.app_name = None
         self._requested_app = None
         self._held_long = 0          # keys whose LONG fired, so their RELEASE is not a tap
@@ -258,7 +260,7 @@ class System:
                 continue
             if kind == B.LONG:
                 self._held_long |= m
-                if k == B.B:
+                if k == B.B and not self.claim_back:
                     if self.app_name != "home":
                         self._home = True
                     return HOME << 4 | B.B
@@ -505,14 +507,14 @@ class System:
             await mod.main(self)
         except Exception as e:  # noqa: BLE001 - report, then back to the launcher
             sys.print_exception(e)
-            self.claim_media = False
+            self.claim_media = self.claim_back = False
             self._err("%s: %s" % (name, e))
             if name == "clock" and self.timer.state == RING:
                 self.timer.reset()   # or a Clock that fails as it rings reopens for ever
             self._home = False    # a crash while leaving must still be read
             await ui.dialog(self, "Errore in %s" % name, "%s: %s" % (type(e).__name__, e))
         finally:
-            self.claim_media = False
+            self.claim_media = self.claim_back = False
             self.app_name = None
             self._home = False
             if self.leds:

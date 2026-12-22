@@ -96,7 +96,8 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
   "choice", choices=[...], step=10, lo=0, hi=100, tag=..., detail=...)`. Sliders,
   toggles and choices change with left/right; on_change(item) fires after each change.
 * `await ui.dialog(sys, title, message, options=("OK",))` -> index or None.
-* `await ui.keyboard(sys, title, text="", secret=False)` -> str or None.
+* `await ui.keyboard(sys, title, text="", secret=False)` -> str or None. While it is open B
+  held clears the text instead of raising HOME.
 * `await ui.toast(sys, msg, ms=1200)`; `ui.toast_draw(msg)` draws without waiting.
 * `ui.draw_list(items, sel, top, y0, rows)` if you build your own list screen.
 
@@ -166,10 +167,11 @@ Steps: `app:NAME`, `wait:MS`, `key:NAME` (tap: PRESS, RELEASE, CLICK), `hold:NAM
 `net:connected=NAME` (waits up to 5 s for `traboda.net.status`, and the network joined;
 still not there, the run ends with a traceback, so smoke fails on it), `wifikey:NAME=KEY`
 (gives a fake network a new key: `NAME=` open, `NAME=-` out of reach),
-`wifisave:NAME=KEY` (saves a network and has the Wi-Fi service try the saved ones, once the
-Wi-Fi app is closed), `screen:off` (as
-the idle timeout does), `toast:TEXT` (a notification), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
-`expect:screen=on`, `expect:toast=TEXT` (each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
+`wifisave:NAME=KEY` (saves a network and has the Wi-Fi service try the saved ones, once
+the Wi-Fi app is closed), `screen:off` (as the idle timeout does), `toast:TEXT` (a
+notification), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
+`expect:screen=on`, `expect:toast=TEXT` (empty for none), `expect:setting.KEY=VALUE`
+(each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
 (no commas in it; most apps read settings as they open). STEPS may be
 `@file` (one step per line): the unix port crashes on arguments of 256 characters
 or more. Fakes live in `sim/fake/` (Wi-Fi with six networks, each with its own key in

@@ -314,13 +314,15 @@ _SPECIAL = ("aA", "#!", "spazio", "canc", "OK")
 
 async def keyboard(sys, title, text="", secret=False, max_len=64):
     """Text entry with the D-pad. Returns the string, or None when cancelled.
-    A types, B deletes (or cancels when empty), play = OK."""
+    A types, B deletes (held: all of it) or cancels when empty, play = OK."""
     owner = getattr(sys, "sys", sys)      # the nav wrappers only forward reads
     claim, owner.claim_media = owner.claim_media, True    # play/prev/next raw, not the player's
+    back, owner.claim_back = owner.claim_back, True       # B held as well, not home
     try:
         return await _keyboard(sys, title, text, secret, max_len)
     finally:
         owner.claim_media = claim
+        owner.claim_back = back
 
 
 async def _keyboard(sys, title, text, secret, max_len):
@@ -352,7 +354,7 @@ async def _keyboard(sys, title, text, secret, max_len):
                     gfx.round_rect(x, ky + 4 * 26, bw, 23, 5, ACCENT if on else PANEL)
                     gfx.text(label, x + bw // 2, ky + 4 * 26 + 4, WHITE if on else DIM, align=1)
                     x += bw + 4
-        footer([("A", "Scrivi"), ("B", "Canc"), ("►‖", "OK")])
+        footer([("A", "Scrivi"), ("B", "Canc"), ("B tieni", "Svuota"), ("►‖", "OK")])
         sys.show()
         ev = await sys.event()
         if ev is None:
@@ -360,7 +362,10 @@ async def _keyboard(sys, title, text, secret, max_len):
         k, kind = B.key(ev), B.kind(ev)
         if kind == sys.HOME:
             return None
-        if (k == B.A and kind == B.LONG) or (k == B.B and kind in (B.PRESS, B.REPEAT)):
+        if k == B.B and kind == B.LONG:
+            text = ""
+            continue
+        if (k == B.A and kind == B.LONG) or (k == B.B and kind == B.PRESS):
             if text:
                 text = text[:-1]
                 continue

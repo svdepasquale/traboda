@@ -115,8 +115,8 @@ for a badge whose flash was erased).
 ### 4. First steps
 
 * **Wi-Fi**: Wi-Fi app → Cerca reti → pick the network → type the password on the
-  on-screen keyboard (D-pad moves, A types, B deletes, ⏩ shows it, ▶ confirms). It stays
-  on the badge, and the clock sets itself once connected.
+  on-screen keyboard (D-pad moves, A types, B deletes and clears it when held, ⏩ shows it,
+  ▶ confirms). It stays on the badge, and the clock sets itself once connected.
 * **NFC**: hold cards over the Cyber Saiyan logo, where the antenna is.
 * **Retro-Go**: games go on a FAT32 microSD card, in `roms/nes`, `roms/snes`, `roms/gb`,
   `roms/gbc`, `roms/sms`, `roms/gg`, `roms/col`, `roms/pce`, `roms/lnx` and `roms/gw`.

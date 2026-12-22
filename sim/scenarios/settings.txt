@@ -22,5 +22,7 @@ wait:800,key:up,key:A,wait:300,snap:ripristina,hold:A,wait:300,snap:annullato
 wait:800,key:up,key:up,key:A,wait:1500,snap:standby
 # The Wi-Fi row opens the Wi-Fi app.
 wait:800,key:down,key:down,key:down,key:down,key:down,key:A,wait:600,snap:wifi
-# B held inside the nickname keyboard goes straight back to the launcher.
-wait:800,key:A,wait:400,key:A,wait:400,hold:B,wait:500,snap:home
+# B held inside the nickname keyboard clears the text and stays there: "q" and OK save it as the
+# whole name. Cleared again, a B tapped on the empty text cancels, and B held outside the
+# keyboard goes to the launcher.
+wait:800,key:A,wait:400,key:A,wait:400,down:B,wait:900,up:B,wait:100,snap:svuotata,key:A,key:play,wait:300,expect:setting.nickname=q,key:A,wait:400,down:B,wait:900,up:B,key:B,wait:300,expect:app=settings,expect:setting.nickname=q,down:B,wait:900,up:B,expect:app=home,snap:home
