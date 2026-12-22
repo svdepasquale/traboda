@@ -471,6 +471,7 @@ class System:
         time.sleep_ms(20)
         if not self.power.sd_present():
             return False
+        card = None
         try:
             import machine
             from machine import Pin
@@ -482,6 +483,8 @@ class System:
             self.sd_mounted = True
         except Exception as e:  # noqa: BLE001 - no card, or not FAT
             self._err("sd: %s" % e)
+            if card:
+                card.deinit()               # else it keeps the slot and the next card is refused
         return self.sd_mounted
 
     # -- quick panel ----------------------------------------------------------------------

@@ -156,6 +156,7 @@ async def sd_swap(system):
                               ("taken out and put back", first, ["uno.wav"]),
                               ("swapped", second, ["due.wav"]),
                               ("taken out", False, None),
+                              ("not formatted", bytearray(8 * 512), None),
                               ("inserted again", first, ["uno.wav"])):
         if what == "swapped":
             p.load(["/sd/uno.wav"])
@@ -176,6 +177,9 @@ async def sd_swap(system):
         assert not a.playing, "card %s: the old card's track goes on" % what
         await asyncio.sleep_ms(20)
         assert not faults, "card %s: %r in a task" % (what, faults)
+
+    assert system.errors == ["sd: [Errno 19] ENODEV"], system.errors    # the unformatted card's
+    system.errors.clear()
 
     # with a queue loaded the Walkman opens on its deck, not on the list read from the card
     p.load(["/sd/uno.wav"])
