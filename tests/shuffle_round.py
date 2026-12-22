@@ -11,12 +11,18 @@ be exactly what the rule, written out below in rule(), allows: every track it le
 next must be able to come, and nothing else. From every state with Shuffle on and Ripeti off it also
 lets the tracks end by themselves: each may play once, then the music stops on the last.
 
+Then, with every choice of files that cannot be played, it lets a track end and ticks the
+player as the core does: the music must reach a playable track the rule allows, or stop
+after a bounded number of tries when none is left; a bad track the user picked must keep its
+error and nothing else may start.
+
 It prints one line, or the rule broken and the shortest sequence of steps that breaks it,
 and exits 1. CPython only, no dependency; PLAYER_PY defaults to src/traboda/player.py,
 which must have remove(); another file without it is checked without deletes.
 """
 
 import os
+import random
 import sys
 import types
 from collections import deque
@@ -41,6 +47,9 @@ REMOVE = ("remove() drops a deleted file and the others keep their turns; removi
           "track playing unloads the queue")
 RUN_OUT = ("with shuffle on and repeat off, tracks ending by themselves play each track at "
            "most once, then the music stops and the last track stays loaded")
+SKIP = ("a track that cannot be played, reached at another's end, is skipped; when no track "
+        "of the queue plays, the music stops")
+PICKED = "a track the user picked that cannot be played keeps its error, and nothing starts"
 
 
 class Cut(Exception):
@@ -54,11 +63,14 @@ class Audio:
         self.playing = state != "off"
         self.paused = state == "paused"
         self.ended = False
+        self.error = None
+        self.bad = ()           # files that cannot be played
         self.elapsed = 0
         self.log = []
 
     def play(self, path):
-        self.playing, self.paused, self.ended = True, False, False
+        self.error = "bad file" if path in self.bad else None
+        self.playing, self.paused, self.ended = self.error is None, False, False
         self.log.append("play " + path)
 
     def toggle(self):
@@ -268,6 +280,67 @@ def run_out(P, rnd, ps, m, names):
     return None
 
 
+def end(p, a):
+    """The track runs to its end, then the core ticks the player until it settles: the tracks
+    tried, or None when they do not stop within twice the queue."""
+    a.playing, a.ended, a.log = False, True, []
+    for _ in range(2 * len(p.queue) + 2):
+        n = len(a.log)
+        p.tick()
+        if len(a.log) == n:
+            return [e[5:] for e in a.log if e.startswith("play ")]
+    return None
+
+
+def unplayable(P, rnd):
+    """(checks, None) or (checks, failure text) for queues with files that cannot be played."""
+    checks = 0
+    for n in SIZES:
+        names = ["t%d" % k for k in range(n)]
+        for mask in range(1, 2 ** n):
+            bad = [t for k, t in enumerate(names) if mask >> k & 1]
+            for mode in range(4 * n * 6):
+                sh, rep, start = bool(mode & 1), bool(mode & 2), mode // 4 % n
+                rnd.randrange = random.Random(mode).randrange
+                a = Audio("off")
+                p = P(a)
+                p.shuffle, p.repeat = sh, rep
+                what = "%s, bad: %s, shuffle %s, repeat %s, from %s" % (
+                    " ".join(names), " ".join(bad), sh, rep, names[start])
+                checks += 1
+                if mode & 1:                    # bad from the start, or once the music plays
+                    a.bad = bad
+                p.load(names, start)
+                if a.error:
+                    p.tick()
+                    p.tick()
+                    if a.log != ["play " + names[start]] or not a.error:
+                        return checks, "%s\n  %s: %s" % (PICKED, what, "; ".join(a.log))
+                    continue
+                a.bad = bad
+                good = [t for t in names if t not in bad]
+                for _ in range(1 if not rep else 3 * n):    # with repeat on it goes on for ever
+                    if sh:
+                        left = good if rep else [t for t in good if t != names[start]]
+                    else:                       # the first good one after it, in queue order
+                        i = p.index + 1
+                        left = [t for t in names[i:] + (names[:i] if rep else []) if t in good][:1]
+                    tried = end(p, a)
+                    if tried is None or a.playing != bool(left) \
+                            or left and p.current not in left:
+                        return checks, "%s\n  %s: tried %s, then %s" % (
+                            SKIP, what, "without end" if tried is None else " ".join(tried)
+                            or "nothing", "plays " + p.current if a.playing else "stopped")
+                    if not a.playing:
+                        break
+                p.next()                        # the user's key: back on, or a bad pick
+                a.log = []
+                p.tick()
+                if a.log:
+                    return checks, "%s\n  %s, then next: %s" % (PICKED, what, "; ".join(a.log))
+    return checks, None
+
+
 def show(key):
     q, i, sh, rep, au, log = key
     return "%s [queue %s, at %d, %s]" % ("; ".join(log) or "nothing", " ".join(q) or "-", i, au)
@@ -339,8 +412,13 @@ def main():
         if bad:
             print("shuffle_round: FAIL with %d track%s: %s" % (n, "s" if n > 1 else "", bad))
             sys.exit(1)
-    print("shuffle_round: queues of %d-%d tracks, %d states, %d checks%s: ok" % (
-        SIZES[0], SIZES[-1], states, checks, "" if deletes else " (no remove(): no deletes)"))
+    c, bad = unplayable(P, rnd)
+    if bad:
+        print("shuffle_round: FAIL with files that cannot be played: %s" % bad)
+        sys.exit(1)
+    print("shuffle_round: queues of %d-%d tracks, %d states, %d checks%s, %d with files that "
+          "cannot be played: ok" % (SIZES[0], SIZES[-1], states, checks,
+                                    "" if deletes else " (no remove(): no deletes)", c))
 
 
 if __name__ == "__main__":

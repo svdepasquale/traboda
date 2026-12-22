@@ -40,6 +40,9 @@ class Player:
       playing unloads the queue.
     - With one track, shuffle changes nothing: next starts it again, and its end starts
       it again with repeat on or stops the music with repeat off.
+    - A track that cannot be played, reached at another's end, has had its turn: the next one
+      starts, and when none of the queue plays the music stops. One reached by key or load()
+      stays, with its error on screen.
     """
 
     def __init__(self, audio):
@@ -47,6 +50,8 @@ class Player:
         self.queue = []
         self.index = -1
         self.played = set()        # tracks the shuffle round has moved on from
+        self.auto = False          # the track playing was started by another's end, not by a key
+        self.failed = set()        # files that could not be played since one last did
         self.shuffle = settings.get("shuffle")
         self.repeat = settings.get("repeat")
 
@@ -62,6 +67,7 @@ class Player:
         self.queue = list(tracks)
         self.index = start if self.queue else -1
         self.played = set()
+        self.auto = False
         if self.loaded:
             self.audio.play(self.current)
 
@@ -71,17 +77,19 @@ class Player:
         if self.audio.playing:
             self.audio.toggle()
         else:
+            self.auto = False
             self.audio.play(self.current)
 
     def next(self, auto=False):
         if not self.queue:
             return
+        self.auto = auto
         if self.shuffle and len(self.queue) > 1:
             self.played.add(self.index)           # the track left has had its turn
             left = [i for i in range(len(self.queue)) if i not in self.played]
             if not left:                          # every track has had its turn
                 if auto and not self.repeat:
-                    self.audio.stop()
+                    self.stop()
                     return
                 self.played = set()               # a new round: every track has a turn again,
                 left = [i for i in range(len(self.queue)) if i != self.index]   # none back to back
@@ -91,7 +99,7 @@ class Player:
         elif self.repeat or not auto:
             self.index = 0
         else:
-            self.audio.stop()
+            self.stop()
             return
         if not self.shuffle:
             self.played = set()                   # shuffle starts its round from the track playing
@@ -100,6 +108,7 @@ class Player:
     def prev(self):
         if not self.queue:
             return
+        self.auto = False
         if self.audio.playing and self.audio.elapsed > 3:
             self.audio.play(self.current)          # restart the track, like a tape deck
             return
@@ -118,10 +127,23 @@ class Player:
         self.index = keep.index(self.index) if self.index in keep else -1
 
     def stop(self):
+        self.auto = False
         self.audio.stop()
 
     def tick(self):
-        """Advances when a track ends by itself; call a few times a second."""
-        if self.audio.ended and self.loaded:
+        """Advances when a track ends by itself, or when the one that followed it cannot be
+        played; call a few times a second."""
+        if not self.loaded:
+            return
+        if self.audio.ended:
             self.audio.ended = False
+            self.failed.clear()
             self.next(auto=True)
+        elif self.audio.playing:
+            self.failed.clear()
+        elif self.auto and self.audio.error is not None:
+            self.failed.add(self.current)
+            if all(t in self.failed for t in self.queue):
+                self.auto = False           # nothing here plays: the last error stays on screen
+            else:
+                self.next(auto=True)
