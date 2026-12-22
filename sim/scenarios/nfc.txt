@@ -14,6 +14,8 @@ app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,key:A,wait:400,key:A,wait:700,sna
 # NTAG215 write a URL: keyboard, confirm, write+verify. The tag on the reader is the one
 # read (same UID), so the write goes ahead and verifies.
 app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,key:A,wait:300,key:down,wait:200,key:A,wait:400,snap:tastiera,key:play,wait:300,snap:conferma,key:A,wait:800,snap:scritto
+# The archived tag written to the one on the reader: read again, asked about, written.
+app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,key:A,wait:400,key:A,wait:1700,key:B,wait:500,key:A,wait:400,key:A,wait:400,expect:text=Azioni,key:A,wait:400,expect:text=Scrivi su un tag,snap:scrivi,key:A,wait:1200,expect:text=Sovrascrivo,expect:text=Testo: [it] Ciao RHC!,snap:conferma_archivio,key:A,wait:700,expect:text=Scritto e verificato
 # Same tag again, then back: the idle screen returns (debounced).
 app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,hold:A,wait:700,snap:idle_debounce
 # MIFARE Classic 1K result: sector grid + block 0.
@@ -23,5 +25,5 @@ app:nfc,env:TRABODA_NFC_FAKE=mmini,wait:1000,expect:text=Settori aperti 5/5,snap
 app:nfc,env:TRABODA_NFC_FAKE=mplus2k,wait:1300,expect:text=Settori aperti 12/32,snap:plus2k
 app:nfc,env:TRABODA_NFC_FAKE=mclassic4k,wait:1300,expect:text=Settori aperti 16/40,snap:classic4k
 app:nfc,env:TRABODA_NFC_FAKE=mplus4k,wait:1300,expect:text=Settori aperti 16/40,snap:plus4k
-# Archive browse (empty under smoke; with a prior save run's fs dir: open, view, delete).
-app:nfc,wait:800,key:A,wait:400,snap:archivio,key:A,wait:400,snap:dettaglio,key:A,wait:300,snap:elimina,key:A,wait:500,snap:vuoto
+# Archive browse (empty under smoke; with a prior save run's fs dir: open, view, write menu).
+app:nfc,wait:800,key:A,wait:400,snap:archivio,key:A,wait:400,snap:dettaglio,key:A,wait:300,snap:azioni_archivio,key:B,wait:500,snap:indietro

@@ -14,6 +14,13 @@ Ultralight EV1, blank or with a CC far above its size, a text whose TLV fills th
 is written and one character more is refused before any page is written; and a formatted
 tag keeps its CC.
 
+For the archive it checks that a message is kept only when it was read whole, up to the 872
+bytes of an NTAG216; that saved_message gives back the bytes the tag held, also from a dump
+saved without them when its one URL or text record is UTF-8 and adds up, and nothing when it
+does not add up; and that writing one to another tag asks first, stops at that tag's own
+size, not the archived one's, never touches a tag that is not an NTAG/Ultralight or not the
+one just read, and finds a page that did not take the write.
+
 It prints one line, or the first rule broken, and exits 1. CPython only, no dependency;
 NFC_PY defaults to src/traboda/apps/nfc.py, loaded with stub traboda modules.
 """
@@ -61,7 +68,7 @@ class Stub(types.ModuleType):
         return lambda *a, **k: None
 
 
-SHOWN = {"text": "", "dialogs": [], "toasts": []}
+SHOWN = {"text": "", "dialogs": [], "toasts": [], "answer": 0}
 
 
 async def keyboard(sys_, title, text="", secret=False, max_len=64):
@@ -72,7 +79,7 @@ async def keyboard(sys_, title, text="", secret=False, max_len=64):
 
 async def dialog(sys_, title, message="", options=("OK",), accent=None):
     SHOWN["dialogs"].append(title)
-    return 0                                # the first option: "Scrivi" on the confirmation
+    return SHOWN["answer"]                  # 0, the first option: "Scrivi" on the confirmation
 
 
 async def toast(sys_, msg, ms=1200, color=None):
@@ -297,7 +304,137 @@ def write_formatted(nfc):
           "a write to a formatted NTAG215 rewrites its CC")
 
 
-CHECKS = (capacity, tlv, records, read_formatted, write_blank, write_too_long, write_formatted)
+# -- the archive -----------------------------------------------------------------------------
+
+def mime(n):
+    """A one-record MIME message of n payload bytes, some of them not UTF-8."""
+    payload = bytes((i * 7) & 0xFF for i in range(n))
+    if n < 256:
+        return bytes((0xD2, 10, n)) + b"text/vcard" + payload
+    return bytes((0xC2, 10)) + n.to_bytes(4, "big") + b"text/vcard" + payload
+
+
+def filled(nfc, product, subtype, code, cc, msg):
+    """A formatted tag of that type holding msg."""
+    tag = Tag(gv(product, subtype, code), bytes((0xE1, 0x10, cc, 0x00)))
+    data = nfc.ndef_tlv(msg)
+    for i in range(0, len(data), 4):
+        tag.pages[4 + i // 4] = data[i:i + 4]
+    return tag
+
+
+NTAG216, NTAG213, UL11 = TAGS[4][1:], TAGS[2][1:], TAGS[0][1:]
+
+
+def archived(nfc):
+    for msg in (mime(10), mime(300), mime(850), nfc.ndef_text("x" * 240)):
+        info = read(nfc, filled(nfc, *NTAG216, msg))
+        check(info["ndef"] == msg.hex().upper(), "a message of %d bytes is read as %d"
+              % (len(msg), len(info["ndef"]) // 2))
+        check(nfc.saved_message(info) == msg,
+              "saved_message changes a message of %d bytes" % len(msg))
+    check(read(nfc, Tag(gv(*NTAG216[:3])))["ndef"] == "", "a blank tag has a message")
+
+    tag = filled(nfc, *NTAG216, mime(300))
+    real = tag.read_block
+    tag.read_block = lambda page: None if page > 40 else real(page)        # taken away
+    info = read(nfc, tag)
+    check(info["records"] and info["ndef"] == "" and nfc.saved_message(info) is None,
+          "a message read in part can be written")
+    tag = filled(nfc, *NTAG213, mime(130))
+    tag.pages[4] = b"\x03\xff\x02\x00"                                    # 512 bytes in 144
+    check(read(nfc, tag)["ndef"] == "", "a message longer than its tag is kept")
+
+
+def old_dumps(nfc):
+    """Dumps saved before the message was: the decoded records and the first 24 bytes."""
+    def old(msg, limit=240):
+        info = read(nfc, filled(nfc, *NTAG216, msg))
+        del info["ndef"]
+        part = nfc.ndef_message(nfc.ndef_tlv(msg)[:limit])
+        info["records"] = [nfc.describe_record(r) for r in nfc.ndef_records(part)]
+        return info
+
+    url = nfc.ndef_uri("https://www.example.org/traboda?x=caffè")
+    plain = b"\xd1\x01\x14\x55\x00https://example.org"
+    for msg in (url, plain, nfc.ndef_uri("geo:45,9"), nfc.ndef_text("Ciao þ"),
+                nfc.ndef_text("[a] b", "en-US"), nfc.ndef_text("x" * 220)):
+        got = nfc.saved_message(old(msg))
+        check(got == msg, "an old dump of %r gives %r" % (msg, got))
+    utf16 = b"\xd1\x01\x07\x54\x82it" + "Hi".encode("utf-16-be")
+    for what, msg in (("two records", mime(5).replace(b"\xd2", b"\x92", 1) + nfc.ndef_text("a")),
+                      ("a vCard", mime(10)), ("a UTF-16 text", utf16),
+                      ("a URL with a Latin-1 byte in the saved pages",
+                       b"\xd1\x01\x0d\x55\x04caf\xe9.example"),
+                      ("a text cut by the old 240-byte limit", nfc.ndef_text("x" * 250))):
+        got = nfc.saved_message(old(msg))
+        check(got is None, "an old dump of %s gives %r" % (what, got))
+    for info in ({"kind": "classic", "sectors": [True]}, {"kind": "ntag", "records": []},
+                 {"kind": "ntag", "records": [["URL", "https://example.org"]], "dump": []}):
+        check(nfc.saved_message(info) is None, "%r gives a message" % info)
+
+
+def overwrite(nfc, tag, msg, info=None, answer=0):
+    """Puts msg on tag as the archive does, the question answered; returns the info."""
+    info = info or read(nfc, tag)
+    tag.written.clear()
+    SHOWN.update(dialogs=[], toasts=[], answer=answer)
+    asyncio.run(nfc._overwrite(Badge(), tag, info, msg, "..."))
+    SHOWN["answer"] = 0
+    return info
+
+
+def write_archived(nfc):
+    for name, product, subtype, code, cc in TAGS:
+        size = cc * 8
+        head = 2 if size < 0xFF else 4
+        n = size - head - 1 - 13 - (3 if size - 16 > 255 else 0)            # the TLV fills it
+        msg = mime(n)
+        check(len(nfc.ndef_tlv(msg)) == size, "%s: the TLV has %d bytes, not %d"
+              % (name, len(nfc.ndef_tlv(msg)), size))
+        tag = Tag(gv(product, subtype, code))
+        info = overwrite(nfc, tag, msg)
+        check(SHOWN["dialogs"] == ["Conferma"] and SHOWN["toasts"],
+              "%d bytes on a blank %s: %r" % (size, name, SHOWN["dialogs"]))
+        check(sorted(set(tag.written)) == list(range(3, 4 + size // 4)),
+              "%d bytes on a blank %s write pages %r" % (size, name, tag.written))
+        check(read(nfc, tag)["ndef"] == msg.hex().upper() == info["ndef"],
+              "a %s does not hold the message, or the dump saved next would not" % name)
+        tag = Tag(gv(product, subtype, code))
+        overwrite(nfc, tag, mime(n + 1))
+        check(not tag.written and SHOWN["dialogs"] == ["Conferma", "Troppo lungo"],
+              "one byte too many on a %s: %r, pages %r" % (name, SHOWN["dialogs"], tag.written))
+
+
+def write_archived_refused(nfc):
+    big = read(nfc, filled(nfc, *NTAG216, mime(300)))
+    small = Tag(gv(*UL11[:3]))
+    overwrite(nfc, small, nfc.saved_message(big))
+    check(not small.written and "Troppo lungo" in SHOWN["dialogs"],
+          "300 bytes from an NTAG216 on a 48-byte tag write pages %r" % small.written)
+    small.uid = b"\x04" * 7
+    overwrite(nfc, small, mime(5), info=big)
+    check(not small.written and SHOWN["dialogs"] == ["Conferma", "Errore"],
+          "a tag swapped after the question gets pages %r" % small.written)
+    tag = Tag()
+    overwrite(nfc, tag, mime(5), answer=1)
+    check(not tag.written and SHOWN["dialogs"] == ["Conferma"], "Annulla writes %r" % tag.written)
+    overwrite(nfc, tag, mime(5), answer=None)
+    check(not tag.written, "back on the question writes %r" % tag.written)
+    card = Tag()
+    overwrite(nfc, card, mime(5), info={"kind": "classic", "uid": card.uid.hex()})
+    check(not card.written and SHOWN["dialogs"] == ["Errore"], "a MIFARE card is written")
+
+    tag = Tag(gv(*NTAG216[:3]))
+    real = tag.ul_write
+    tag.ul_write = lambda page, data: True if page == 90 else real(page, data)
+    overwrite(nfc, tag, mime(500))
+    check(SHOWN["dialogs"][-1:] == ["Errore"] and not SHOWN["toasts"],
+          "a page that did not take the write, past 240 bytes, is not noticed")
+
+
+CHECKS = (capacity, tlv, records, read_formatted, write_blank, write_too_long, write_formatted,
+          archived, old_dumps, write_archived, write_archived_refused)
 
 
 def main():

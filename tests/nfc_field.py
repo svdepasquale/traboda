@@ -9,8 +9,9 @@ every screen the app cannot leave by itself (result screen, menus, keyboard, dia
 archive) the reader must be powered down, and it must never be used without
 power.rfid(True) and init() since it was last powered down. It also checks that a card
 left on the reader is not read again after its result screen or the archive, that one
-removed and put back or held through an idle screen sleep is, and that a URL write still
-writes and verifies. CPython only, no dependency.
+removed and put back or held through an idle screen sleep is, that a URL write still
+writes and verifies, and that an archived tag's message is written to the next tag held to
+the reader, once confirmed. CPython only, no dependency.
 """
 
 import asyncio
@@ -76,6 +77,18 @@ class Item:
         self.label, self.value, self.icon, self.tag = label, value, icon, tag
 
 
+class Fake(nfc_fake.FakeReader):
+    """The fake reader, with the numbers of the pages written."""
+
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.written = []
+
+    def ul_write(self, page, data):
+        self.written.append(page)
+        return super().ul_write(page, data)
+
+
 class Run:
     """One scripted session: the script, the reader's power state and what went wrong."""
 
@@ -89,7 +102,7 @@ class Run:
         self.toasts = []
         self.errors = []
         self.screen_on = True
-        self.fake = nfc_fake.FakeReader(kind)
+        self.fake = Fake(kind)
 
     def fail(self, msg):
         self.errors.append("%s: %s" % (self.name, msg))
@@ -238,6 +251,15 @@ CASES = (
      [("key", EV_A), ("menu", "save"), ("key", EV_B)] + TICKS
      + [("key", EV_A), ("menu", "*first"), ("key", EV_B), ("menu", None)] + TICKS
      + [("reads", 1)]),
+    ("write an archived tag", "ntag215",
+     [("key", EV_A), ("menu", "save"), ("key", EV_B)] + TICKS
+     + [("key", EV_A), ("menu", "*first"), ("key", EV_A), ("card", False), ("menu", "write")]
+     + TICKS + [("reads", 1), ("card", True), ("tick",), ("dialog", 0), ("reads", 2),
+                ("key", EV_B), ("menu", None)] + TICKS + [("reads", 2)]),
+    ("an archived tag, not confirmed", "ntag215",
+     [("key", EV_A), ("menu", "arch"), ("menu", "*first"), ("key", EV_A), ("menu", "write"),
+      ("dialog", 1), ("key", EV_A), ("card", False), ("menu", "write")] + TICKS
+     + [("key", EV_B), ("key", EV_B), ("menu", None), ("reads", 2)]),
 )
 
 
@@ -258,6 +280,10 @@ def main():
             written = b"".join(run.fake.pages.get(p, b"") for p in range(4, 40))
             if URL[8:].encode() not in written or not run.toasts:
                 run.fail("the URL was not written and verified")
+        elif name == "write an archived tag" and (4 not in run.fake.written or not run.toasts):
+            run.fail("the message was not written and verified")
+        elif name == "an archived tag, not confirmed" and run.fake.written:
+            run.fail("written without a yes")
         errors += run.errors
     shutil.rmtree(DATA, ignore_errors=True)
     for e in errors:

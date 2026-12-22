@@ -1,5 +1,6 @@
 """NFC: read a card held to the reader, show what it is, dump NDEF / sectors, write
-NTAG/Ultralight tags and keep an archive of dumps on the badge.
+NTAG/Ultralight tags and keep an archive of dumps on the badge, whose NDEF messages can be
+written to another tag.
 
 The reader lives on the display's SPI bus and is held in power-down (power.rfid) except
 while the idle screen polls and while a write runs. The idle screen polls a few times a
@@ -301,7 +302,7 @@ async def _read_ntag(sys, reader):
     raw += head
     cc = raw[12:16]
     size = cc[2] * 8 if cc[0] == 0xE1 else 48
-    limit = min(16 + size, 256)
+    limit = min(16 + size, 256)        # enough to see what is there without a message
     page = 4
     while len(raw) < limit:
         block = reader.read_block(page)
@@ -310,8 +311,8 @@ async def _read_ntag(sys, reader):
         raw += block
         page += 4
         end = ndef_end(raw[16:])
-        if end is not None and 16 + end <= len(raw):
-            break
+        if end is not None:
+            limit = 16 + min(end, size)    # a message is read to its end, however long
         await sys.sleep_ms(2)
     return raw, size
 
@@ -362,8 +363,11 @@ async def read_card(sys, reader, uid, sak, atqa):
         reader.request()
         reader.select()
         raw, size = await _read_ntag(sys, reader)
+        msg = ndef_message(raw[16:])
+        end = ndef_end(raw[16:])
         info["size"] = size
-        info["records"] = [describe_record(r) for r in ndef_records(ndef_message(raw[16:]))]
+        info["records"] = [describe_record(r) for r in ndef_records(msg)]
+        info["ndef"] = _hex(msg, "") if end is not None and 16 + end <= len(raw) else ""
         info["dump"] = _dump_rows(raw, 4, 6)
     elif kind == "classic":
         opened, block0 = await _read_classic(sys, reader, uid, _SECTORS.get(sak, 16))
@@ -451,14 +455,15 @@ def _draw_classic(info):
 
 # -- idle screen ---------------------------------------------------------------------------
 
-def _draw_idle_static(sys, reader):
+def _draw_idle_static(sys, reader, writing):
     ui.header(sys, "NFC", "nfc")
-    gfx.text("Avvicina una tessera", 160, 162, ui.TEXT, "title", align=1)
-    sub = "appoggiala sul logo Cyber Saiyan"
+    gfx.text("Tag da scrivere" if writing else "Avvicina una tessera", 160, 162, ui.TEXT,
+             "title", align=1)
+    sub = "appoggialo sul logo Cyber Saiyan" if writing else "appoggiala sul logo Cyber Saiyan"
     if reader is None:
         sub = "lettore non disponibile"
     gfx.text(sub, 160, 192, ui.DIM, align=1)
-    ui.footer([("A", "Archivio"), ("B", "Indietro")])
+    ui.footer([("B", "Indietro")] if writing else [("A", "Archivio"), ("B", "Indietro")])
 
 
 def _draw_ring(sys, frame):
@@ -471,12 +476,15 @@ def _draw_ring(sys, frame):
     sys.show(46, 156)
 
 
-async def _idle_loop(sys, reader):
+async def _idle_loop(sys, reader, msg=None):
+    """The idle screen, until back. With msg, an archived NDEF message, the next tag held to
+    the reader is the one to write it to: it is read, asked about, and the loop ends. The
+    reader may be left on."""
     last_uid = None
     empty = 0
     frame = 0
     full = True
-    powered = reader is not None
+    powered = reader is not None and msg is None    # parked when the archive opened
     slept = False
     while True:
         if not sys.screen_on:               # screen asleep: drop the RF field, stop polling
@@ -501,7 +509,7 @@ async def _idle_loop(sys, reader):
                 empty = 0                   # screen is not
                 slept = False
         if full:
-            _draw_idle_static(sys, reader)
+            _draw_idle_static(sys, reader, msg is not None)
             sys.show()
             full = False
         _draw_ring(sys, frame)
@@ -523,6 +531,9 @@ async def _idle_loop(sys, reader):
                     reader.halt()
                     _park(sys)
                     powered = False
+                    if msg is not None:
+                        await _overwrite(sys, reader, info, msg, _summary(msg))
+                        return
                     if await result_screen(sys, reader, info):
                         return
                     last_uid = uid
@@ -536,11 +547,11 @@ async def _idle_loop(sys, reader):
             full = True
         elif sys.is_back(ev):
             return
-        elif k == B.A and knd == B.CLICK:
+        elif k == B.A and knd == B.CLICK and msg is None:
             if powered:
                 _park(sys)
                 powered = False
-            if await archive(sys):
+            if await archive(sys, reader):
                 return
             full = True
 
@@ -589,19 +600,24 @@ async def _actions(sys, reader, info, writable):
     elif it.tag == "text":
         await write_flow(sys, reader, info, ndef_text, "Testo", "")
     elif it.tag == "arch":
-        return await archive(sys)
+        return await archive(sys, reader)
 
 
 # -- write ---------------------------------------------------------------------------------
 
 async def write_flow(sys, reader, info, make_record, prompt, default):
+    text = await ui.keyboard(sys, prompt, default)
+    if text:
+        await _overwrite(sys, reader, info, make_record(text), text)
+
+
+async def _overwrite(sys, reader, info, msg, shown):
+    """Asks, naming what will be on it (shown), then writes the NDEF message msg to the tag
+    that info was just read from."""
     if info["kind"] not in ("ntag", "ul"):          # never write Classic or unknown tags
         await ui.dialog(sys, "Errore", "Questa tessera non è scrivibile.")
         return
-    text = await ui.keyboard(sys, prompt, default)
-    if not text:
-        return
-    if await ui.dialog(sys, "Conferma", "Sovrascrivo la tessera con:\n" + text,
+    if await ui.dialog(sys, "Conferma", "Sovrascrivo la tessera con:\n" + shown,
                        ("Scrivi", "Annulla")) != 0:
         return
     _draw_loading(sys, "Scrittura")
@@ -611,7 +627,7 @@ async def write_flow(sys, reader, info, make_record, prompt, default):
         except Exception:  # noqa: BLE001 - powering the reader is best effort
             pass
         reader.init()
-        err = await _write(sys, reader, info, ndef_tlv(make_record(text)), text)
+        err = await _write(sys, reader, info, msg)
     finally:
         _park(sys)
     if err is None:
@@ -620,9 +636,10 @@ async def write_flow(sys, reader, info, make_record, prompt, default):
         await ui.dialog(sys, err[0], err[1])
 
 
-async def _write(sys, reader, info, data, text):
-    """Write data (an NDEF TLV) to the tag info was read from and verify it. Returns None
-    on success, else the (title, message) of the error dialog."""
+async def _write(sys, reader, info, msg):
+    """Write an NDEF message to the tag info was read from and verify it. Returns None on
+    success, else the (title, message) of the error dialog."""
+    data = ndef_tlv(msg)
     if reader.request() is None:
         return "Errore", "Tessera rimossa dal lettore."
     res = reader.select()
@@ -649,35 +666,30 @@ async def _write(sys, reader, info, data, text):
         await sys.sleep_ms(3)
     if ok and cc and cc[0] == 0x00:                  # blank tag: make it NDEF-capable
         reader.ul_write(3, bytes((0xE1, 0x10, room // 8, 0x00)))   # one-time programmable
-    recs = await _verify(sys, reader, text) if ok else None
+    ok = ok and await _verify(sys, reader, data)
     reader.halt()
-    if recs is None:
+    if not ok:
         return "Errore", "Scrittura non riuscita o non verificata."
-    info["records"] = [describe_record(r) for r in recs]
+    info["records"] = [describe_record(r) for r in ndef_records(msg)]
+    info["ndef"] = _hex(msg, "")
     return None
 
 
-async def _verify(sys, reader, text):
-    """Re-read the tag and return the records when the first one contains text, else None."""
+async def _verify(sys, reader, data):
+    """Re-read the tag: True when its pages from 4 on hold data, byte for byte."""
     reader.halt()                       # the tag is ACTIVE after the writes: halt so WUPA re-selects
     if reader.request() is None or reader.select() is None:
-        return None
+        return False
     raw = bytearray()
     page = 4
-    while len(raw) < 240:
+    while len(raw) < len(data):
         block = reader.read_block(page)
         if block is None:
-            break
+            return False
         raw += block
         page += 4
-        end = ndef_end(raw)
-        if end is not None and end <= len(raw):
-            break
         await sys.sleep_ms(2)
-    recs = ndef_records(ndef_message(raw))
-    if recs and text in describe_record(recs[0])[1]:
-        return recs
-    return None
+    return raw[:len(data)] == data
 
 
 # -- archive -------------------------------------------------------------------------------
@@ -698,7 +710,42 @@ def save_dump(info):
     return path
 
 
-async def archive(sys):
+def saved_message(info):
+    """The NDEF message of an archived tag, or None when there is none to write."""
+    if "ndef" in info:
+        return bytes.fromhex(info["ndef"]) or None
+    # Dumps of older versions have only the decoded records and the first pages. One short
+    # URL or text record can be put together again: its header from the pages, the rest from
+    # the text, when the two agree on every byte they share and on the length. Text
+    # that is not UTF-8 was saved with a "." for each byte outside ASCII: past the saved
+    # pages it cannot be told from a real dot, and is written as one.
+    recs = info.get("records") or []
+    head = ndef_message(bytes.fromhex("".join(row[4:].replace(" ", "")
+                                              for row in info.get("dump") or [])))
+    if len(recs) != 1 or len(head) < 5 or head[:2] != b"\xd1\x01":
+        return None
+    label, value = recs[0]
+    if label == "URL":
+        n = 5
+        value = value[len(URI_PREFIXES[head[4]]) if head[4] < len(URI_PREFIXES) else 0:]
+    else:                                            # "Testo": "[it] " and the text
+        n = 5 + (head[4] & 0x3F)
+        value = value[n - 2:]
+    msg = head[:n] + value.encode()
+    return msg if len(msg) == 4 + head[2] and msg.startswith(head) else None
+
+
+def _summary(msg):
+    """A message's records, each cut at 60 characters, for the question before a write. The
+    box shows only the first lines, so later records can be missing from it."""
+    rows = []
+    for rec in ndef_records(msg):
+        row = "".join(c if c >= " " else " " for c in "%s: %s" % tuple(describe_record(rec)))
+        rows.append(row if len(row) <= 60 else row[:59] + "…")
+    return "\n".join(rows)
+
+
+async def archive(sys, reader):
     import json
     import os
     folder = paths.data("nfc")
@@ -720,7 +767,7 @@ async def archive(sys):
                 data = json.load(f)
         except (OSError, ValueError):
             continue
-        r = await _view_saved(sys, data)
+        r = await _view_saved(sys, reader, data)
         if r == "home":
             return True
         if r == "delete":
@@ -732,12 +779,13 @@ async def archive(sys):
                     pass
 
 
-async def _view_saved(sys, info):
-    """Returns "home", "delete" (A), or None (one level back)."""
+async def _view_saved(sys, reader, info):
+    """Returns "home", "delete", or None (one level back)."""
+    msg = saved_message(info) if reader is not None else None
     while True:
         ui.header(sys, info.get("title", "Tessera"), "nfc")
         draw_body(sys, info)
-        ui.footer([("A", "Elimina"), ("B", "Indietro")])
+        ui.footer([("A", "Azioni" if msg else "Elimina"), ("B", "Indietro")])
         sys.show()
         ev = await sys.event()
         if ev is None:
@@ -748,7 +796,17 @@ async def _view_saved(sys, info):
         if sys.is_back(ev):
             return "home" if knd == sys.HOME else None
         if k == B.A and knd == B.CLICK:
-            return "delete"
+            if not msg:
+                return "delete"
+            items = [ui.Item("Scrivi su un tag", None, "nfc", tag="write"),
+                     ui.Item("Elimina", None, "files", tag="delete")]
+            it = await ui.menu(sys, "Azioni", items, icon="settings",
+                               hints=[("A", "Scegli"), ("B", "Indietro")], accent=ui.CYAN)
+            if it is not None and it.tag == "delete":
+                return "delete"
+            if it is not None:
+                await _idle_loop(sys, reader, msg)
+                _park(sys)
 
 
 # -- entry ---------------------------------------------------------------------------------
