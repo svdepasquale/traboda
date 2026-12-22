@@ -2,3 +2,8 @@
 # A notification that arrives with the screen off waits for it: the key that wakes the screen
 # shows the text, which goes away after its usual time.
 wait:500,screen:off,toast:Riunione tra 5 minuti,wait:3500,expect:screen=off,down:up,up:up,expect:screen=on,wait:300,snap:notifica,expect:toast=Riunione tra 5 minuti,wait:2600,expect:toast=,snap:passata
+# Play held opens the quick panel, and held again closes it: the volume raised in between stays,
+# and the keys are the launcher's again (A opens the Walkman).
+wait:500,expect:app=home,hold:play,wait:300,key:right,wait:100,snap:pannello,hold:play,wait:300,snap:chiuso,expect:setting.volume=65,key:A,expect:app=music
+# The same with a key down for real: letting go of play after it closed the panel does nothing.
+wait:500,down:play,wait:900,up:play,wait:200,down:play,wait:900,up:play,wait:300,key:A,expect:app=music

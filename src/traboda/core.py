@@ -5,7 +5,8 @@ TITLE, ICON and `async def main(sys)`; they read keys with `await sys.event()` a
 frames with sys.show(). Global keys, handled here so every app gets them for free:
   B held          -> home (apps see a HOME event and return); the on-screen keyboard takes
                      it to clear the text
-  play held       -> quick panel (volume, brightness, LEDs, standby), then REDRAW
+  play held       -> quick panel (volume, brightness, LEDs, standby), then REDRAW; held
+                     again it closes the panel
   play/prev/next  -> music transport whenever a track is loaded, unless the app sets
                      MEDIA_KEYS = True to use them itself (games)
 The countdown timer is the core's too (sys.timer): it counts whatever app is open, and at
@@ -74,6 +75,7 @@ class System:
         self._swallow = 0            # keys pressed to wake the screen
         self._redraw = False
         self._quick = False
+        self._panel_open = False
         self.panel_shown = False        # the quick panel painted over the app screen
         self._toast = None
         self._home = False           # HOME latched until the app returns
@@ -265,6 +267,8 @@ class System:
                         self._home = True
                     return HOME << 4 | B.B
                 if k == B.PLAY and not self.claim_media:
+                    if self._panel_open:
+                        return B.PRESS << 4 | B.B       # closes the panel, not a second one on it
                     self._quick = True
                     return None
             if kind == B.RELEASE:
@@ -468,10 +472,12 @@ class System:
                 settings.set("speaker", it.value, False)
 
         claim, self.claim_media = self.claim_media, False
+        self._panel_open = True
         try:
             choice = await ui.menu(self, "Pannello rapido", items, icon="settings",
                                    on_change=changed, accent=ui.CYAN)
         finally:
+            self._panel_open = False
             self.claim_media = claim
             settings.save()
         if choice and choice.tag == "standby":

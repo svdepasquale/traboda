@@ -52,7 +52,7 @@ Quick panel (hold play) anywhere: volume, brightness, LEDs, speaker, standby.
 * **A** (upper right) opens/selects, **B** (lower right) goes back; holding A also goes
   back.
 * **play** plays/pauses music from any app, **⏪**/**⏩** skip tracks; **holding play**
-  opens the quick panel. Games use play as pause.
+  opens the quick panel, and closes it. Games use play as pause.
 * Hold **B** while switching on to skip the OS and stay at the MicroPython REPL.
 
 ## Install on your badge
