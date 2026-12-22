@@ -20,7 +20,8 @@ resetting it (tools/dev.py open_serial); unplugged, in standby or in Retro-Go, i
 waited for. The badge clock is set from the Mac on every connection. While this runs,
 mpremote, tools/dev.py and tools/music.py cannot use the port. Music and Spotify are
 asked what they play only when they are already running (macOS asks once to allow it);
-nothing is ever launched.
+nothing is ever launched. In the app the badge's play, next and prev keys control the one
+shown, unless the badge has a track of its own loaded.
 """
 
 import argparse
@@ -39,6 +40,11 @@ import dev  # noqa: E402
 
 PROC = "/proc"          # Linux's CPU and memory counters; macOS has none
 PLAYERS = ("Music", "Spotify")
+MEDIA = {               # what the badge may ask for, and the only commands it can cause
+    b"@@MEDIA play": "playpause",
+    b"@@MEDIA next": "next track",
+    b"@@MEDIA prev": "previous track",
+}
 NOW_PLAYING = """tell application "%s"
   if player state is stopped then return ""
   set t to current track
@@ -157,6 +163,12 @@ def now_playing(running):
     return paused
 
 
+def control(app, command):
+    """Has a player of PLAYERS do a command of MEDIA; one that has quit is not started."""
+    _run("osascript", "-e", 'if application "%s" is running then tell application "%s" to %s'
+         % (app, app, command), timeout=3)
+
+
 def host_name():
     return _clean(_run("scutil", "--get", "ComputerName")) or socket.gethostname().split(".")[0]
 
@@ -171,14 +183,32 @@ def stats(host):
     return out
 
 
-def payload(host):
-    return "stats " + json.dumps(stats(host), separators=(",", ":"))
+def payload(data):
+    return "stats " + json.dumps(data, separators=(",", ":"))
 
 
 # -- the badge -----------------------------------------------------------------------------
 
 def write(port, line):
     port.write(("\r\n@@TRB " + line + "\r\n").encode())
+
+
+class Keys:
+    """The transport keys pressed in the Companion app, out of all that the badge prints."""
+
+    def __init__(self, port):
+        self.port = port
+        self.part = b""                   # a line whose end has not arrived yet
+
+    def read(self):
+        """The commands of MEDIA asked for since the last call."""
+        n = self.port.in_waiting
+        if not n:
+            return []
+        lines = (self.part + self.port.read(n)).split(b"\n")
+        self.part = lines.pop()[-64:]     # still longer than any line of MEDIA when cut
+        lines = [ln[:-1] if ln.endswith(b"\r") else ln for ln in lines]
+        return [MEDIA[ln] for ln in lines if ln in MEDIA]
 
 
 def wait_for_badge(explicit):
@@ -197,15 +227,17 @@ def wait_for_badge(explicit):
         time.sleep(2)
 
 
-def feed(send, args, host):
-    """The clock, the app with --open, then the stats every interval, forever."""
+def feed(send, args, host, wait):
+    """The clock, the app with --open, then the stats every interval, forever; wait(seconds,
+    player) passes the time in between."""
     send("time %d" % int(time.time()))
     if args.open:
         send("app companion")
     while True:
         t0 = time.monotonic()
-        send(payload(host))
-        time.sleep(max(0.1, args.interval - (time.monotonic() - t0)))
+        data = stats(host)
+        send(payload(data))
+        wait(max(0.1, args.interval - (time.monotonic() - t0)), data.get("app"))
 
 
 def session(port_name, args, host):
@@ -215,10 +247,20 @@ def session(port_name, args, host):
         port.write_timeout = 2            # a badge that stops reading counts as gone
         print("sending to the badge on %s every %g s (Ctrl-C to stop)" % (port_name, args.interval))
 
-        def send(line):
-            write(port, line)
-            port.reset_input_buffer()     # replies and REPL chatter
-        feed(send, args, host)
+        port.reset_input_buffer()         # keys pressed before this session
+        keys = Keys(port)
+
+        def wait(seconds, player):
+            """Reads the badge meanwhile; ends early once a key has changed what plays."""
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                commands = keys.read()
+                if commands and player:
+                    for command in commands:
+                        control(player, command)
+                    return
+                time.sleep(0.05)
+        feed(lambda line: write(port, line), args, host, wait)
     finally:
         try:
             dev.close_serial(port)
@@ -234,7 +276,7 @@ def dry_run(args):
         if args.notify is not None:
             send("toast " + _clean(args.notify, 120))
         else:
-            feed(send, args, host_name())
+            feed(send, args, host_name(), lambda seconds, player: time.sleep(seconds))
     except BrokenPipeError:               # the reader (the simulator, head) is gone
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 

@@ -1,6 +1,7 @@
 """Companion: the Mac's CPU, memory, battery and music, pushed over USB by
 tools/companion.py (see sys.hostlink). While it is open the LEDs fill with the CPU load,
-and the screen stays on as long as the Mac keeps sending."""
+and the screen stays on as long as the Mac keeps sending. With no track loaded on the
+badge, play, next and prev are the Mac player's: a line each, which the tool acts on."""
 
 import time
 from array import array
@@ -14,6 +15,7 @@ TITLE = "Companion"
 ICON = "home"
 MEDIA_KEYS = False
 
+MEDIA = {B.PLAY: "play", B.NEXT: "next", B.PREV: "prev"}
 STALE_MS = 10000
 SAMPLES = 60
 SPARK_X = 114
@@ -102,7 +104,6 @@ def _frame(sys):
     gfx.text("Batteria", 174, 137, ui.DIM)
     gfx.round_rect(8, 180, 304, 38, 8, ui.PANEL)
     icons.draw(gfx.fb, "music", 16, 191, 1)
-    ui.footer([("B", "Indietro")])
 
 
 def _draw_head(host, clock):
@@ -167,7 +168,11 @@ def _draw_music(track, artist, app, playing):
     gfx.text(gfx.ellipsize(state, 266, "small"), 38, 202, ui.DIM, "small")
 
 
-def _update(s, hist, count, seq, shown):
+def _draw_keys(remote):
+    ui.footer([("◄◄ ►‖ ►►", "Musica del Mac")] * remote + [("B", "Indietro")])
+
+
+def _update(s, hist, count, seq, remote, shown):
     """Redraws the values that changed; returns the bands to push."""
     bands = []
     parts = (
@@ -178,6 +183,7 @@ def _update(s, hist, count, seq, shown):
          (134, 174)),
         ("music", (_str(s.get("track")), _str(s.get("artist")), _str(s.get("app")),
                    bool(s.get("playing"))), _draw_music, (180, 218)),
+        ("keys", (remote,), _draw_keys, (ui.FOOTER_Y, 240)),
     )
     for name, key, draw, band in parts:
         if shown.get(name) == key:
@@ -226,6 +232,7 @@ async def main(sys):
             s = link.stats
             age = time.ticks_diff(time.ticks_ms(), link.stats_at)
             fresh = isinstance(s, dict) and 0 <= age < STALE_MS
+            remote = fresh and bool(_str(s.get("app"))) and not sys.player.loaded
             if fresh and link.stats_at != seen:
                 seen = link.stats_at
                 cpu = _pct(s.get("cpu")) or 0
@@ -247,7 +254,7 @@ async def main(sys):
                     _leds_restore(sys)
                     _wait_frame(sys)
             if fresh:
-                bands = _update(s, hist, count, seq, shown)
+                bands = _update(s, hist, count, seq, remote, shown)
             else:
                 age_s = max(0, age) // 1000 if isinstance(s, dict) else None
                 bands = [] if shown.get("age") == age_s else [(202, 216)]
@@ -273,5 +280,7 @@ async def main(sys):
                 mode = None
             elif sys.is_back(ev):
                 return
+            elif remote and B.kind(ev) == B.CLICK and B.key(ev) in MEDIA:
+                print("@@MEDIA " + MEDIA[B.key(ev)])
     finally:
         _leds_restore(sys)

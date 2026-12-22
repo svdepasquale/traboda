@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""tools/companion.py: the figures it sends.
+"""tools/companion.py: the figures it sends, and the keys it takes from the badge.
 
   python3 tests/companion_tool.py
 
 On Linux the CPU load must be what the machine did since the last reading, from /proc/stat,
 and the RAM what /proc/meminfo calls neither free nor reclaimable; without /proc (macOS)
-they still come from ps and vm_stat. The commands and /proc are stand-ins. CPython only, no
+they still come from ps and vm_stat.
+
+From the badge only three exact lines count, however they are cut up or mixed with other
+output: each is one fixed command to the player last reported, which is asked only if it is
+running, and fresh figures follow at once. Without a player, or left over from before the
+session, they do nothing. The commands, /proc and the port are stand-ins. CPython only, no
 dependency.
 """
 
@@ -13,6 +18,7 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -74,6 +80,91 @@ def macos():
     check(companion.memory(), 50.0, "the RAM vm_stat adds up to")
 
 
+class Port:
+    """A serial port: what each poll of in_waiting finds arrived, then the badge is gone."""
+
+    def __init__(self, before, polls):
+        self.pending, self.polls = before, list(polls)
+        self.sent = []
+
+    @property
+    def in_waiting(self):
+        if not self.polls:
+            raise OSError("gone")
+        self.pending += self.polls.pop(0)
+        return len(self.pending)
+
+    def read(self, n):
+        out, self.pending = self.pending[:n], self.pending[n:]
+        return out
+
+    def reset_input_buffer(self):
+        self.pending = b""
+
+    def write(self, data):
+        self.sent.append(data.split(b" ")[1])
+        if len(self.sent) > 20:         # nobody reads
+            raise OSError("gone")
+
+
+def keys(player, polls, before=b""):
+    """A session whose badge prints polls: (the commands run, the lines sent)."""
+    ran = []
+    clock = [0.0]
+
+    def run(*cmd, **k):
+        if cmd[0] == "osascript":
+            if "to " in cmd[2] and "player state" not in cmd[2]:
+                ran.append(cmd[1:])
+                return ""
+            return "Brano\tGruppo\tplaying\n"
+        return "1.0 /Applications/%s\n" % player if cmd[0] == "ps" else ""
+
+    def sleep(seconds):
+        clock[0] += seconds
+
+    port = Port(before, polls)
+    real = companion._run, companion.time, companion.dev
+    companion.print = lambda *a: None
+    companion._run = run
+    companion.time = types.SimpleNamespace(sleep=sleep, monotonic=lambda: clock[0],
+                                           time=lambda: 0, strftime=lambda f: "10:24")
+    companion.dev = types.SimpleNamespace(open_serial=lambda name: port, close_serial=lambda p: None)
+    try:
+        companion.session("port", types.SimpleNamespace(interval=2.0, open=False), "esempio")
+    except OSError:
+        pass
+    finally:
+        companion._run, companion.time, companion.dev = real
+    return ran, port.sent
+
+
+def script(player, command):
+    return ("-e", 'if application "%s" is running then tell application "%s" to %s'
+            % (player, player, command))
+
+
+def media():
+    for word, command in (("play", "playpause"), ("next", "next track"), ("prev", "previous track")):
+        for player in ("Music", "Spotify"):
+            ran, sent = keys(player, [b"", b"@@MEDIA %s\r\n" % word.encode(), b""])
+            check(ran, [script(player, command)], "the key %s with %s running" % (word, player))
+            check(sent, [b"time", b"stats", b"stats"], "sent around the key " + word)
+    ran, _ = keys("Music", [b"@@OK\r\n@@ME", b"DIA ne", b"xt\r", b"\n@@MEDIA prev\n>>> "])
+    check(ran, [script("Music", "next track"), script("Music", "previous track")],
+          "lines cut up and mixed with others")
+    noise = (b"@@MEDIA", b"@@MEDIA stop", b"@@MEDIA play next", b"@@MEDIA  play", b"@@media play",
+             b" @@MEDIA play", b"x@@MEDIA play", b'@@MEDIA play" to quit', b"@@TRB play", b"\xff\x00",
+             b"y" * 5000 + b"@@MEDIA play", b"playpause")
+    ran, _ = keys("Music", [ln + b"\r\n" for ln in noise] + [b"y" * 5000, b"@@MEDIA play\n"])
+    check(ran, [], "lines that are not one of the three")
+    for player in ("Finder", "music", "Music Helper"):
+        ran, _ = keys(player, [b"@@MEDIA play\r\n"])
+        check(ran, [], "a key with only %s running" % player)
+    ran, _ = keys("Music", [b"", b""], before=b"@@MEDIA play\r\n")
+    check(ran, [], "a key from before the session")
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="companion_tool.")
     sleep = companion.time.sleep
@@ -86,6 +177,7 @@ def main():
     finally:
         companion.time.sleep = sleep
         shutil.rmtree(tmp, ignore_errors=True)
+    media()
     print("companion_tool: ok")
 
 

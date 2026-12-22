@@ -13,6 +13,9 @@ the OS and drops to the REPL. tools/dev.py and tools/companion.py speak this pro
   @@TRB wifi <json>           {"ssid": ..., "password": ...}: save and join a network
   @@TRB info                  -> @@INFO <json> (version, app, errors, battery, heap, uptime,
                                  screen on or off, the countdown timer's state)
+
+One line goes the other way unasked: @@MEDIA play|next|prev, a key pressed in the Companion
+app for the Mac's player (tools/companion.py).
 """
 
 import binascii

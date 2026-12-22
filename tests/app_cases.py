@@ -342,7 +342,59 @@ async def retro_info(system):
         assert color == (ui.ORANGE if erased else ui.GREEN), "%r in the wrong colour" % text
 
 
-CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue, nfc_quiet, retro_info)
+async def mac_remote(system):
+    """In Companion play, next and prev go to the Mac as three fixed lines, only while it
+    sends data with a player in it and the badge has no track of its own."""
+    import time
+    from traboda.apps import companion
+    link, lines = system.hostlink, []
+    companion.print = lambda *a: lines.append(a)
+    hint = "Musica del Mac"
+
+    async def tap(*names):
+        for name in names:
+            key(system, name)
+            await asyncio.sleep_ms(60)
+
+    def mac(age_ms=0, **more):
+        simtext.drawn.clear()
+        link.stats = dict({"cpu": 12, "host": "esempio"}, **more)
+        link.stats_at = time.ticks_add(time.ticks_ms(), -age_ms)
+
+    mac(app="Music", track="Brano", playing=False)
+    task = asyncio.create_task(companion.main(system))
+    await until(lambda: simtext.shows(hint), "the hint")
+    await tap("play", "next", "prev", "up", "A")
+    key(system, "next", 900)
+    await asyncio.sleep_ms(60)
+    want = [("@@MEDIA play",), ("@@MEDIA next",), ("@@MEDIA prev",)]
+    assert lines == want, "the keys print %s" % lines
+
+    mac()                                   # nothing in a player
+    await until(lambda: simtext.shows("Niente in riproduzione"), "no track")
+    await tap("play", "next", "prev")
+    assert lines == want and not simtext.shows(hint), "without a player: %s" % lines[3:]
+
+    mac(app="Music", track="Brano", playing=True)
+    await until(lambda: simtext.shows(hint), "the hint again")
+    system.player.queue, system.player.index = [paths.data("mia.wav")], 0
+    simtext.drawn.clear()
+    await until(lambda: simtext.shows("Indietro"), "a new footer")
+    await tap("next", "prev")
+    assert lines == want and not simtext.shows(hint), "with a badge track: %s" % lines[3:]
+    system.player.queue, system.player.index = [], -1
+
+    mac(companion.STALE_MS + 1000, app="Music", track="Brano", playing=True)
+    await until(lambda: simtext.shows("In attesa del Mac"), "the waiting screen")
+    await tap("play", "next", "prev")
+    assert lines == want and not simtext.shows(hint), "with the Mac gone: %s" % lines[3:]
+    del companion.print
+    key(system, "B")
+    await asyncio.wait_for_ms(task, 2000)
+
+
+CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue, nfc_quiet, retro_info,
+         mac_remote)
 
 
 def mkdirs(path):

@@ -41,7 +41,7 @@ Pinout, quirks and what was measured on a real badge: [docs/hardware.md](docs/ha
 | Wi-Fi | scan, connect with an on-screen keyboard, saved networks (each as a QR code a guest's phone can join from), channel chart, NTP |
 | Bluetooth | BLE scanner with vendors, a Geiger-style finder, and "Badge vicini" to spot other Traboda badges |
 | Meteo | Open-Meteo forecast for Italian cities, cached offline |
-| Companion | your Mac's CPU, RAM, battery and now-playing, pushed over USB by `tools/companion.py` (macOS) |
+| Companion | your Mac's CPU, RAM, battery and now-playing, pushed over USB by `tools/companion.py` (macOS); the badge's play, next and prev keys control the Mac's player |
 | File | browse the internal memory and the SD card, view, delete, play |
 | Impostazioni | screen, audio, LEDs, time zone and manual clock, key test, system info, standby (also automatic, on battery, if you set a time) |
 
@@ -176,9 +176,11 @@ restores a badge whose flash was erased.
   the Mac knows; the password comes from the macOS keychain after a system prompt and is
   stored on the badge only.
 * **Companion** (macOS): with the badge on USB, `uv run tools/companion.py` and open the
-  Companion app; `--notify "text"` pops a notification on the badge. On Linux only the CPU
-  load and the RAM show. `tools/companion.py` and `tools/dev.py` need pyserial, which `uv run`
-  provides (or `pip install pyserial` in a virtualenv).
+  Companion app; `--notify "text"` pops a notification on the badge. With no track loaded on
+  the badge, play, next and prev control the player it shows (Music or Spotify, only while it
+  is running). On Linux only the CPU load and the RAM show. `tools/companion.py` and
+  `tools/dev.py` need pyserial, which `uv run` provides (or `pip install pyserial` in a
+  virtualenv).
 
 ## Build from source
 
