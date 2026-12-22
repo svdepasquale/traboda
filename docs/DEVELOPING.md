@@ -117,7 +117,7 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
   leave: `sys.leds.set_effect(settings.get("led_effect") if settings.get("leds_on") else
   "off")`.
 * `sys.notify(text)`: toast + LED flash (not with the LEDs off) + chime (not with
-  "Suoni interfaccia" off).
+  "Suoni interfaccia" off). With the screen off the toast waits until a key wakes it.
 * `sys.battery` (percent or None), `sys.charging`, `sys.wifi_connected()`,
   `sys.clock_text()`, `sys.power` (module: `battery_volts()`, `sd_present()`,
   `standby()`), `await sys.standby()` (asks first when the countdown timer is set: a deep
@@ -168,8 +168,8 @@ still not there, the run ends with a traceback, so smoke fails on it), `wifikey:
 (gives a fake network a new key: `NAME=` open, `NAME=-` out of reach),
 `wifisave:NAME=KEY` (saves a network and has the Wi-Fi service try the saved ones, once the
 Wi-Fi app is closed), `screen:off` (as
-the idle timeout does), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
-`expect:screen=on` (each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
+the idle timeout does), `toast:TEXT` (a notification), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
+`expect:screen=on`, `expect:toast=TEXT` (each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
 (no commas in it; most apps read settings as they open). STEPS may be
 `@file` (one step per line): the unix port crashes on arguments of 256 characters
 or more. Fakes live in `sim/fake/` (Wi-Fi with six networks, each with its own key in

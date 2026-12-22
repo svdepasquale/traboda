@@ -23,6 +23,7 @@ from .countdown import RING, Countdown
 
 HOME = 5
 REDRAW = 6
+TOAST_MS = 2500         # how long a notification stays on the lit screen
 
 
 class System:
@@ -153,7 +154,9 @@ class System:
         machine.RTC().datetime((t[0], t[1], t[2], t[6] + 1, t[3], t[4], t[5], 0))
 
     def notify(self, text, color=(45, 226, 230)):
-        self._toast = (text, time.ticks_add(time.ticks_ms(), 2500))
+        """A toast, an LED flash and a chime. The screen stays off if it is: the toast waits
+        for it (see wake_screen)."""
+        self._toast = (text, time.ticks_add(time.ticks_ms(), TOAST_MS))
         if self.screen_on:
             self.show(0, 0)
         if self.leds and settings.get("leds_on"):
@@ -318,7 +321,10 @@ class System:
 
     def wake_screen(self):
         self.screen_on = True
-        self.display.wake()
+        if self._toast:             # nobody has read it yet: its time starts now
+            self._toast = (self._toast[0], time.ticks_add(time.ticks_ms(), TOAST_MS))
+            ui.toast_draw(self._toast[0])
+        self.display.wake()         # pushes the whole frame
         self.buttons.last_activity = time.ticks_ms()
 
     async def _led_task(self):
@@ -343,7 +349,8 @@ class System:
                     self.battery = self.power.battery_percent()
                 if n % 10 == 0:
                     self.charging = self.power.usb_connected()
-                if self._toast and time.ticks_diff(self._toast[1], time.ticks_ms()) <= 0:
+                if self._toast and self.screen_on \
+                        and time.ticks_diff(self._toast[1], time.ticks_ms()) <= 0:
                     self._toast = None
                     self._redraw = True
             except Exception as e:  # noqa: BLE001

@@ -3,7 +3,7 @@
 
   python3 tests/smoke.py [--micropython PATH] [--mpy-cross PATH] [--jobs N] [--keep]
 
-For each app in the launcher registry and each game, it runs the steps in
+For the core, each app in the launcher registry and each game, it runs the steps in
 sim/scenarios/<name>.txt (one steps string per line, # comments) or a default walk
 (open, move around, select, back), and fails on a Python traceback, an "Errore in"
 dialog or a background-task fault (an "errors: [...]" line). Screenshots land in a
@@ -82,6 +82,7 @@ def main():
     jobs = []           # (name, n, label, argv, stdin, env, judge): judge(text, rc) -> bad
     apps, games = registry()
     runs = [(a, "app:%s," % a) for a in apps if a != "games"]
+    runs.insert(0, ("core", ""))
     runs += [("games/" + g, "app:games,wait:500,%s" % ("key:down," * i) + "key:A,wait:400,")
              for i, g in enumerate(games)]
     for name, prefix in runs:

@@ -19,9 +19,11 @@ STEPS, comma separated:
                     saved ones now (it starts within a second, and not while the Wi-Fi app
                     is open)
   screen:off        turn the screen off, as the idle timeout does
+  toast:TEXT        show a notification, as the host link's toast command does
   setting:KEY=JSON  set a setting (no commas in JSON); apps read most of them as they open
   expect:WHAT=VALUE wait up to 5 s for app=NAME (the app open), timer=STATE (the countdown:
-                    idle run pause ring) or screen=on|off; then fails as net: does
+                    idle run pause ring), screen=on|off or toast=TEXT (the notification
+                    on the lit screen, empty for none); then fails as net: does
 STEPS may be "@file": steps read from a file, one per line or comma separated.
 Then: python3 sim/topng.py OUTDIR  ->  OUTDIR/LABEL.png (2x, with the LED strip)
 """
@@ -161,11 +163,15 @@ async def scenario(system):
             if arg != "off":
                 raise ValueError("screen:off only: a key wakes it")
             system.screen_off()
+        elif cmd == "toast":
+            system.notify(arg)
         elif cmd == "expect":
             what, _, want = arg.partition("=")
             got = {"app": lambda: system.app_name,
                    "timer": lambda: countdown.NAMES[system.timer.state],
-                   "screen": lambda: "on" if system.screen_on else "off"}[what]
+                   "screen": lambda: "on" if system.screen_on else "off",
+                   "toast": lambda: system._toast[0] if system._toast and system.screen_on
+                   else ""}[what]
             await until(lambda: got() == want, lambda: "expect: want %s, got %s" % (arg, got()))
         elif cmd == "wifikey":
             import network

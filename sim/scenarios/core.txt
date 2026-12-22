@@ -1,0 +1,4 @@
+# The core over the launcher: smoke.py opens no app for these.
+# A notification that arrives with the screen off waits for it: the key that wakes the screen
+# shows the text, which goes away after its usual time.
+wait:500,screen:off,toast:Riunione tra 5 minuti,wait:3500,expect:screen=off,down:up,up:up,expect:screen=on,wait:300,snap:notifica,expect:toast=Riunione tra 5 minuti,wait:2600,expect:toast=,snap:passata
