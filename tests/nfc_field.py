@@ -39,7 +39,7 @@ URL = "https://traboda.example/t"
 
 
 class _Any:
-    """gfx, icons, settings and the drawing half of ui: every call is a no-op."""
+    """gfx, icons and the drawing half of ui: every call is a no-op."""
 
     def __getattr__(self, name):
         if name == "wrap":
@@ -62,8 +62,9 @@ DATA = tempfile.mkdtemp(prefix="nfc_field.")
 pkg = _stub("traboda")
 pkg.__path__ = []
 _stub("traboda.apps").__path__ = []
-for _n in ("gfx", "icons", "settings"):
+for _n in ("gfx", "icons"):
     setattr(pkg, _n, _stub("traboda." + _n))
+pkg.settings = _stub("traboda.settings", get=lambda key, default=None: True)
 pkg.buttons = _stub("traboda.buttons", A=KEY_A, B=KEY_B, PRESS=PRESS, LONG=LONG, CLICK=CLICK,
                     key=lambda ev: ev & 15, kind=lambda ev: ev >> 4)
 pkg.paths = _stub("traboda.paths", data=lambda name="": os.path.join(DATA, name))

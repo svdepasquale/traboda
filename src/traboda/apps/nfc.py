@@ -75,11 +75,12 @@ def _poll(reader):
 
 
 def _beep_flash(sys):
-    try:
-        sys.audio.melody(((1568, 50), (2093, 80)), 0.2)
-    except Exception:  # noqa: BLE001 - sound is a nicety
-        pass
-    if sys.leds:
+    if settings.get("clicks"):
+        try:
+            sys.audio.melody(((1568, 50), (2093, 80)), 0.2)
+        except Exception:  # noqa: BLE001 - sound is a nicety
+            pass
+    if sys.leds and settings.get("leds_on"):
         sys.leds.flash((45, 226, 230), 500, 120)
 
 

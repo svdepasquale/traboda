@@ -19,6 +19,7 @@ import struct  # noqa: E402
 import vfs  # noqa: E402
 
 import simpaths  # noqa: E402
+import simstate  # noqa: E402
 import simtext  # noqa: E402
 
 from traboda import buttons as B  # noqa: E402
@@ -297,7 +298,30 @@ async def file_queue(system):
     task.cancel()
 
 
-CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue)
+async def nfc_quiet(system):
+    """A card read by NFC lights the LEDs only with the LEDs on, and beeps only with the
+    interface sounds on."""
+    from traboda.apps import nfc
+    settings.set("led_effect", "off")
+    for leds_on in (True, False):
+        for clicks in (True, False):
+            settings.set("leds_on", leds_on)
+            settings.set("clicks", clicks)
+            simstate.audio_bytes = 0
+            system.leds.off(now=True)
+            nfc._beep_flash(system)
+            lit = 0
+            for _ in range(20):             # past a whole period of the blinking
+                system.leds.tick()
+                lit = max(lit, sum(1 for c in simstate.leds if any(c)))
+                await asyncio.sleep_ms(20)
+            want = (22 if leds_on else 0, clicks)
+            assert (lit, simstate.audio_bytes > 0) == want, \
+                "leds_on %s, clicks %s: %d LEDs, %d bytes of sound" % (leds_on, clicks, lit,
+                                                                       simstate.audio_bytes)
+
+
+CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue, nfc_quiet)
 
 
 def mkdirs(path):

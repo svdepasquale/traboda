@@ -274,7 +274,7 @@ async def _audio(nav):
     await _page(nav, "Audio", "set_speaker", items, changed, {
         "volume": "Vale per l'altoparlante e per le cuffie.",
         "speaker": "Spento, l'audio esce solo dal jack delle cuffie.",
-        "clicks": "Click dei tasti e suono delle notifiche.",
+        "clicks": "Click dei tasti, suono delle notifiche e della lettura NFC.",
         "game_sounds": "Effetti sonori dei giochi.",
     })
 
