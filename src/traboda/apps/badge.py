@@ -150,6 +150,14 @@ def _tagline(tag, cy, color):
         gfx.text(line, 160, y + h * i, color, f, align=1)
 
 
+def _column(s, width):
+    """s in up to 3 lines of "text", the last cut with an ellipsis when more is left."""
+    lines = gfx.wrap(s, width)
+    if len(lines) > 3:
+        lines = lines[:2] + [gfx.ellipsize(" ".join(lines[2:]), width)]
+    return lines
+
+
 def _qr_box(text):
     """(px, side, x, y) of the white square for text: modules of px pixels, the quiet zone
     of 4 included, right-aligned and centred between status bar and footer."""
@@ -232,11 +240,13 @@ def _draw(style, nick, tagline, code=None):
         x0 = _qr_box(text)[2]
         cx, colw = x0 // 2, x0 - 12
         gfx.text("ciao, sono", cx, 30, ui.ACCENT, align=1)
-        _name(nick, 86, ui.WHITE, colw, 64, ui.ACCENT, cx)
-        lines = gfx.wrap(tagline, colw) if tagline else []
-        if len(lines) > 3:
-            lines = lines[:2] + [gfx.ellipsize(" ".join(lines[2:]), colw)]
-        for i, line in enumerate(lines):
+        if len(nick) * 8 <= colw:
+            _name(nick, 86, ui.WHITE, colw, 64, ui.ACCENT, cx)
+        else:
+            lines = _column(nick, colw)
+            for i, line in enumerate(lines):
+                _name(line, 94 + 16 * i - 8 * len(lines), ui.WHITE, colw, 16, ui.ACCENT, cx)
+        for i, line in enumerate(_column(tagline, colw) if tagline else ()):
             gfx.text(line, cx, 130 + 18 * i, ui.CYAN, align=1)
         gfx.text("inquadrami ►", cx, 196, ui.DIM, align=1)
         _draw_qr(text, code)
