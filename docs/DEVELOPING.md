@@ -116,7 +116,8 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
   on its next tick (30 Hz) with the user's brightness. Restore the user's effect when you
   leave: `sys.leds.set_effect(settings.get("led_effect") if settings.get("leds_on") else
   "off")`.
-* `sys.notify(text)`: toast + LED flash + chime.
+* `sys.notify(text)`: toast + LED flash (not with the LEDs off) + chime (not with
+  "Suoni interfaccia" off).
 * `sys.battery` (percent or None), `sys.charging`, `sys.wifi_connected()`,
   `sys.clock_text()`, `sys.power` (module: `battery_volts()`, `sd_present()`,
   `standby()`), `await sys.standby()` (asks first when the countdown timer is set: a deep

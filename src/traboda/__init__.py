@@ -19,7 +19,7 @@ def _splash(system):
     system.show()
     system.display.set_brightness(settings.get("brightness"))
     leds = system.leds
-    if leds:
+    if leds and settings.get("leds_on"):
         for i in range(12):
             from .leds import hsv
             leds.frame = [hsv(i / 12 + p / 22) if p % 11 <= i else (0, 0, 0) for p in range(22)]

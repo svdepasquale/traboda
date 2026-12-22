@@ -156,7 +156,7 @@ class System:
         self._toast = (text, time.ticks_add(time.ticks_ms(), 2500))
         if self.screen_on:
             self.show(0, 0)
-        if self.leds:
+        if self.leds and settings.get("leds_on"):
             self.leds.flash(color, 900)
         if settings.get("clicks"):
             try:

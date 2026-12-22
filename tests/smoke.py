@@ -113,11 +113,13 @@ def main():
                  "".join("@@TRB %s\n" % ln for ln in lines), None,
                  lambda text, rc: "Traceback" in text or rc != 0 or text.count("@@PONG") != 2))
 
-    out = os.path.join(out_root, "wav")
-    os.makedirs(out, exist_ok=True)
-    jobs.append(("wav_end", 0, "wav_end",
-                 [args.micropython, os.path.join(ROOT, "tests/wav_end.py"), out],
-                 None, None, lambda text, rc: rc != 0))
+    # Tests that are MicroPython scripts themselves, on the simulator's fakes.
+    for name in ("wav_end", "core_checks"):
+        out = os.path.join(out_root, name)
+        os.makedirs(out, exist_ok=True)
+        jobs.append((name, 0, name,
+                     [args.micropython, os.path.join(ROOT, "tests", name + ".py"), out],
+                     None, None, lambda text, rc: rc != 0))
 
     # Each run is one simulator process that mostly waits on its scenario's clock, so they
     # run side by side; results are printed and reported in the order above.
