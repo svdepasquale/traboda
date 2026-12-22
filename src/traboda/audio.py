@@ -119,11 +119,11 @@ class Audio:
     # -- effects ---------------------------------------------------------------------------
 
     def tone(self, freq, ms, level=0.3):
-        """A short square tone. It blocks for about its duration, longer while the I2S
-        drains the samples a paused track had queued in its DMA, and at ms + 600 ms it
-        gives up on the bytes still refused. It plays in the format of a paused track
-        rather than re-opening the I2S under it; while a track plays it is skipped
-        (there is no mixer)."""
+        """A short square tone; freq is in Hz, a float for a note in tune. It blocks for about
+        its duration, longer while the I2S drains the samples a paused track had queued in
+        its DMA, and at ms + 600 ms it gives up on the bytes still refused. It plays in the
+        format of a paused track rather than re-opening the I2S under it; while a track
+        plays it is skipped (there is no mixer)."""
         if self.playing and not self.paused:
             return
         if self.i2s is None:
@@ -153,13 +153,23 @@ class Audio:
         rate = self.rate
         frame = 2 * self.channels
         n = max(1, rate * ms // 1000)
-        period = max(2, rate // max(1, freq))
-        half = period // 2
+        # a period of whole samples would put a high note up to 73 cents off: repeat a block
+        # of the few periods that together come closest to whole samples
+        freq = max(1, freq)
+        best = None
+        for periods in range(1, 17):
+            size = max(2 * periods, round(periods * rate / freq))
+            off = abs(size * freq / (periods * rate) - 1)
+            if best is None or off < best:
+                best, k, block = off, periods, size
+            if best < 0.0005:           # under 1 cent
+                break
         amp = int(32767 * level)
         hi = struct.pack("<h", amp) * self.channels
         lo = struct.pack("<h", -amp) * self.channels
-        one = hi * half + lo * (period - half)
-        pcm = bytearray((one * (n // period + 1))[:n * frame])   # repeated in C
+        edges = [i * block // (2 * k) for i in range(2 * k + 1)]
+        wave = b"".join([(lo if i % 2 else hi) * (edges[i + 1] - edges[i]) for i in range(2 * k)])
+        pcm = bytearray((wave * (n // block + 1))[:n * frame])   # repeated in C
         fade = min(n // 2, rate // 200)
         for i in range(fade):                                    # 5 ms ramps, both ends
             for j in (i, n - 1 - i):

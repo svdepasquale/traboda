@@ -70,7 +70,8 @@ MENU_H = 30 + MENU_ROW * len(MENU) + 6
 
 
 def _freq(semi, octave):
-    return int(440 * 2 ** ((12 * (octave + 1) + semi - 69) / 12) + 0.5)
+    # not rounded: whole Hz would put the low octaves up to 11 cents off
+    return 440 * 2 ** ((12 * (octave + 1) + semi - 69) / 12)
 
 
 def _name(semi, octave):
@@ -203,7 +204,7 @@ class Synth:
                      align=1)
             return
         c = SCREEN[d]
-        f = self.freq(d)
+        f = int(self.freq(d) + 0.5)
         gfx.text(self.name(d), 20, y0 + 8, c, "title")
         gfx.text("%d Hz" % f, 20, y0 + 36, ui.DIM, "small")
         amp = int(20 * self.env())

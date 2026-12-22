@@ -10,10 +10,15 @@ stereo track, so its DMA (23,552 bytes, the 24_000 of ibuf) starts full of sampl
 stream task had queued: melody(CHIME_WORK) is about 63 KB of PCM, more than the whole DMA,
 and every byte of it has to reach the I2S. A second fake takes nothing at all, and the
 tone must come back on its own, within ms + 600 ms of the virtual clock. A third fake,
-empty, takes a tone in a single write without waiting (a click with no track). CPython
-only, no dependency; AUDIO_PY defaults to src/traboda/audio.py.
+empty, takes a tone in a single write without waiting (a click with no track).
+
+The pitch is measured on the PCM too: every note the Synth can play, at the frequency its
+own _freq() asks for, is within 1.5 cents of equal temperament in both formats. CPython only, no
+dependency; AUDIO_PY defaults to src/traboda/audio.py.
 """
 
+import ast
+import math
 import os
 import sys
 import types
@@ -116,6 +121,28 @@ def opened(mod, clock, rate, channels, free, i2s=None):
     return a
 
 
+def synth_notes():
+    """(name, Hz the Synth asks for, true Hz) for each of its notes: octaves 2 to 5, up to
+    the Re above the top Do. Only _freq() is taken from the app, which needs a screen."""
+    path = os.path.join(ROOT, "src/traboda/apps/synth.py")
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_freq"]
+    scope = {}
+    exec(compile(tree, path, "exec"), scope)
+    for octave in range(2, 6):
+        for semi in range(15):
+            yield ("semitone %d of octave %d" % (semi, octave), scope["_freq"](semi, octave),
+                   440 * 2 ** ((12 * (octave + 1) + semi - 69) / 12))
+
+
+def pitch(pcm, rate, channels):
+    """The frequency of a square wave, from its first to its last rising edge."""
+    left = memoryview(pcm).cast("h")[::channels]
+    edges = [i for i in range(1, len(left)) if left[i - 1] <= 0 < left[i]]
+    return (len(edges) - 1) * rate / (edges[-1] - edges[0])
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "src/traboda/audio.py")
     clock = Clock()
@@ -168,9 +195,23 @@ def main():
         print("audio_tone: FAIL: a chime under a playing track wrote %d bytes" % a.i2s.written)
         sys.exit(1)
 
+    worst = 0
+    for rate, channels in ((22050, 1), (44100, 2)):
+        a = opened(mod, clock, rate, channels, DMA)
+        for name, asked, true in synth_notes():
+            got_hz = pitch(a._tone_pcm(asked, 1000, LEVEL), rate, channels)
+            cents = 1200 * math.log2(got_hz / true)
+            if abs(cents) > abs(worst):
+                worst = cents
+            if abs(cents) > 1.5:
+                print("audio_tone: FAIL: %s at %d Hz is %.1f Hz instead of %.1f (%+.0f cents)"
+                      % (name, rate, got_hz, true, cents))
+                sys.exit(1)
+
     print("audio_tone: %d of %d chime bytes through a full DMA in %d ms, a blocked DMA gives "
-          "up in %d ms, a click in one write to an empty DMA, no tone under a playing track: ok"
-          % (got, want, waited, blocked))
+          "up in %d ms, a click in one write to an empty DMA, no tone under a playing track, "
+          "the Synth's notes in tune (worst %+.1f cents): ok"
+          % (got, want, waited, blocked, worst))
 
 
 if __name__ == "__main__":
