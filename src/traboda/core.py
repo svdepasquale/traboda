@@ -21,6 +21,7 @@ import time
 from . import board, settings, tz, ui
 from . import buttons as B
 from . import gfx
+from .apps import unload
 from .countdown import RING, Countdown
 
 HOME = 5
@@ -537,8 +538,8 @@ class System:
             self._home = False
             if self.leds:
                 self.leds.progress = None
-            if name != "home" and modname in sys.modules:
-                del sys.modules[modname]
+            if name != "home":
+                unload(modname)
             gc.collect()
 
     async def run(self):

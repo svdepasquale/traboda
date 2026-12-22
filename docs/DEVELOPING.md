@@ -33,7 +33,7 @@ package (the hub is `apps/games/__init__.py`; each game is `apps/games/<game>.py
 the same contract plus `GAME_ID` used for high scores).
 
 `sys` is the `traboda.core.System` instance. Keep all state in locals or module globals;
-the module is unloaded from `sys.modules` when the app returns.
+the module is unloaded when the app returns.
 
 ## Keys and events
 

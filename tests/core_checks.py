@@ -6,7 +6,8 @@ Runs a System on the simulator's fakes, with its files in TMPDIR, and checks tha
 - with the LEDs switched off, the boot splash and a notification leave them dark;
 - the music goes on past a WAV it cannot play, and keeps the error of one the user picked;
 - mount_sd() finds the files of a card put back or swapped with the badge on, says so when it
-  is gone, and stops a track paused on the old card, which the Walkman's deck plays again.
+  is gone, and stops a track paused on the old card, which the Walkman's deck plays again;
+- an app or a game that was closed is unloaded: neither sys.modules nor its package keeps it.
 """
 
 import sys
@@ -24,7 +25,8 @@ import machine  # noqa: E402
 import simstate  # noqa: E402
 
 import traboda  # noqa: E402
-from traboda import paths, settings  # noqa: E402
+import traboda.apps  # noqa: E402
+from traboda import buttons, paths, settings  # noqa: E402
 from traboda.core import System  # noqa: E402
 
 
@@ -192,10 +194,44 @@ async def sd_swap(system):
     machine.SDCard, power.sd_present, paths.SD = real
 
 
+async def unload(system):
+    async def opened(name):
+        """Opens the app (in the hub, also its first game) and leaves for home."""
+        task = asyncio.create_task(system.run_app(name))
+        await asyncio.sleep_ms(200)
+        if name == "games":
+            game = "traboda.apps.games.snake"
+            hub = sys.modules["traboda.apps.games"]
+            system.inject_key(buttons.A)
+            await asyncio.sleep_ms(1500)
+            assert game in sys.modules, "no game was opened"
+            system.inject_key(buttons.PLAY)             # the pause menu, then Esci
+            await asyncio.sleep_ms(300)
+            system.inject_key(buttons.LEFT)
+            system.inject_key(buttons.A)
+            for _ in range(100):
+                if game not in sys.modules:
+                    break
+                await asyncio.sleep_ms(20)
+            assert game not in sys.modules, "the game was not closed"
+            assert not hasattr(hub, "snake"), "the hub still holds the game that was closed"
+        system.request_app("home")
+        await task
+        system._requested_app = None
+
+    for name in ("files", "games", "files", "games"):   # opened again, it is loaded again
+        await opened(name)
+        assert "traboda.apps." + name not in sys.modules
+        assert not hasattr(traboda.apps, name), "traboda.apps still holds " + name
+    await opened("games.snake")                         # a game opened by its own name
+    assert not hasattr(sys.modules["traboda.apps.games"], "snake"), "the hub still holds the game"
+    assert not system.errors, system.errors
+
+
 async def main(tmp):
     paths.ROOT, paths.SD = tmp, tmp + "/sd"
     system = System()
-    for check in (leds_off, bad_track, sd_swap):
+    for check in (leds_off, bad_track, sd_swap, unload):
         await check(system)
         print("core %s ok" % check.__name__)
 

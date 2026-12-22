@@ -7,6 +7,7 @@ import time
 from .. import buttons as B
 from .. import gfx, icons, net, settings, tz, ui
 from ..display import W, rgb
+from . import unload
 
 TITLE = "Wi-Fi"
 ICON = "wifi"
@@ -696,6 +697,7 @@ def _qr_text(ssid, password):
 async def _qr_screen(nav, ssid, password):
     """A saved network as a QR code, for a guest's phone to join it."""
     from . import badge                 # draws the QR style; only this screen needs it here
+    unload(badge.__name__)              # freed on leaving this screen, like an app
     text = _qr_text(ssid, password)
     width = badge._qr_box(text)[2] - 12
     while True:

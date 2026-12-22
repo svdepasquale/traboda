@@ -1,6 +1,7 @@
 """Games hub: the list of games, best scores, and the launch of the chosen one."""
 
 from ... import settings, ui
+from .. import unload
 
 TITLE = "Giochi"
 ICON = "games"
@@ -49,4 +50,4 @@ async def main(sys):
             if sys.leds:
                 sys.leds.progress = None
                 sys.leds.set_effect(settings.get("led_effect") if settings.get("leds_on") else "off")
-            _sys.modules.pop(modname, None)
+            unload(modname)
