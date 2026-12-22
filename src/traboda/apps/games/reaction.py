@@ -355,22 +355,33 @@ class Reaction:
         common.sfx(sys, "eat" if ms < 250 else "bounce" if ms < 420 else "hit")
         return await self.hold(2500, skip_after=600)
 
-    async def finish(self):
-        sys = self.sys
+    def keep_best(self):
         avg = self.average()
         self.record = not self.best or avg < self.best
         if self.record:
             self.best = avg
             settings.set(BEST_KEY, avg)
+
+    def leave(self):
+        """Out of the game before game_over() records the score: five times in still count.
+        Not done earlier, or game_over() would find the new best and announce no record."""
+        if len(self.times) == ROUNDS:
+            self.keep_best()
+            settings.score(GAME_ID, self.score())
+        return "quit"
+
+    async def finish(self):
+        sys = self.sys
+        self.keep_best()
         self.show_all(self.p_summary, [("A", "Continua")])
         if self.record:
             common.leds_frame(sys, GOLD_LEDS)
             if await self.hold(900, skip_after=0) == "quit":
-                return "quit"
+                return self.leave()
         common.leds_frame(sys, [_rating(self.times[i // 2])[3] if i % 2 else BLACK
                                 for i in range(11)] * 2)
         if await self.wait_click() == "quit":
-            return "quit"
+            return self.leave()
         return await common.game_over(sys, GAME_ID, TITLE, self.score())
 
 
@@ -388,6 +399,7 @@ async def _game(sys, intro):
         if r == "pause":
             choice = await common.pause_menu(sys, TITLE)
             if choice != "resume":
+                g.leave()
                 return choice
             r = None if len(g.times) == ROUNDS else await g.countdown()
             continue
@@ -397,7 +409,7 @@ async def _game(sys, intro):
         if isinstance(r, int):
             g.times.append(r)
             r = await g.result(r)
-    return "quit"
+    return g.leave()
 
 
 async def main(sys):
