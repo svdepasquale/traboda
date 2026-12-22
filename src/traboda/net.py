@@ -9,6 +9,7 @@ wlan = None
 status = "off"          # off, scanning, connecting, connected, failed
 ssid = None
 last_sync = 0
+access_points = []      # (rssi, channel) of every one the last scan() heard, hidden ones too
 interrupted = False     # a scan ended a join: the Wi-Fi app has the service try again on leaving
 _given_up = 0           # bumped by give_up(): what was joining before it stops
 _radio = asyncio.Lock()     # one connection attempt at a time: they share the one WLAN
@@ -51,10 +52,10 @@ def give_up():
 
 
 def scan():
-    """[(ssid, rssi, channel, secure), ...] strongest first, hidden networks skipped.
-    Ends a join under way: the radio refuses to scan then, and MicroPython hides that behind
-    an empty list."""
-    global interrupted
+    """[(ssid, rssi, channel, secure), ...] strongest first: the strongest access point of
+    each name, hidden networks skipped (access_points has them all). Ends a join under way:
+    the radio refuses to scan then, and MicroPython hides that behind an empty list."""
+    global access_points, interrupted
     w = _wlan()
     w.active(True)
     joining = not w.isconnected()
@@ -66,6 +67,7 @@ def scan():
     if not found and joining:       # maybe the disconnect was still under way
         time.sleep_ms(100)
         found = w.scan()
+    access_points = [(entry[3], entry[2]) for entry in found]
     seen = {}
     for entry in found:
         name = entry[0].decode("utf-8", "replace")

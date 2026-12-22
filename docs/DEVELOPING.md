@@ -131,7 +131,8 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
 * `traboda.settings`: `get(key, default)`, `set(key, value, save_now=True)`,
   `score(game_id, value=None)` (best score; records a new best).
 * `traboda.net`: `connected() ip() rssi() scan()` (blocking ~2.5 s: draw "searching"
-  first; it ends a join under way), `await connect(ssid, pw)`, `give_up()` (ends a join
+  first; it ends a join under way), `access_points` (all the last scan heard, as (rssi,
+  channel): `scan()` lists one per name), `await connect(ssid, pw)`, `give_up()` (ends a join
   under way), `remember(ssid, pw)`, `forget(ssid)`,
   `sync_time()`, `get_json(url)` (blocking HTTP GET).
 * `traboda.tz`: `now()` local time tuple (y, m, d, hh, mm, ss, weekday, yearday),

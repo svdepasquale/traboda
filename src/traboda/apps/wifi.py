@@ -417,10 +417,11 @@ def _draw_nets(sel, top):
     _net_detail(n, n[0] == cur, saved.get(n[0]))
 
 
-def _congestion(nets, ch):
-    """Interference on channel ch: overlapping networks (within 4 channels), by strength."""
+def _congestion(ch):
+    """Interference on channel ch: overlapping access points (within 4 channels), by
+    strength."""
     score = 0
-    for _ssid, rssi, c, _sec in nets:
+    for rssi, c in net.access_points:
         d = abs(c - ch)
         if d < 5:
             score += max(1, rssi + 100) * (5 - d)
@@ -432,12 +433,13 @@ def _draw_channels():
     gfx.fill_rect(0, y0, W, ui.FOOTER_Y - y0, ui.BG)
     counts = [0] * 14
     best = [None] * 14
-    for _ssid, rssi, ch, _sec in _scan:
+    aps = net.access_points     # not _scan, which has only the strongest of each name
+    for rssi, ch in aps:
         if 1 <= ch <= 13:
             counts[ch] += 1
             if best[ch] is None or rssi > best[ch]:
                 best[ch] = rssi
-    gfx.text("reti per canale, sotto il segnale più forte", W // 2, 54, ui.DIM,
+    gfx.text("punti di accesso per canale, sotto il più forte", W // 2, 54, ui.DIM,
              "small", align=1)
     cur = _current()
     cur_ch = None
@@ -460,13 +462,13 @@ def _draw_channels():
         if ch == cur_ch:
             gfx.hline(cx - 6, base + 1, 13, ui.CYAN)
     gfx.round_rect(4, 194, W - 8, 24, 6, ui.PANEL)
-    if not _scan:
+    if not aps:
         gfx.text("Nessuna rete trovata", 12, 198, ui.DIM)
         return
-    free = min((1, 6, 11), key=lambda c: _congestion(_scan, c))
+    free = min((1, 6, 11), key=_congestion)
     gfx.text("Canale più libero: %d" % free, 12, 198, ui.TEXT)
-    gfx.text("%d reti" % len(_scan) if len(_scan) != 1 else "1 rete", W - 12, 198, ui.DIM,
-             align=-1)
+    gfx.text("%d punti di accesso" % len(aps) if len(aps) != 1 else "1 punto di accesso", W - 12,
+             201, ui.DIM, "small", align=-1)
 
 
 async def _scan_screen(nav, tab):

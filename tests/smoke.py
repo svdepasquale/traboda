@@ -114,7 +114,7 @@ def main():
                  lambda text, rc: "Traceback" in text or rc != 0 or text.count("@@PONG") != 2))
 
     # Tests that are MicroPython scripts themselves, on the simulator's fakes.
-    for name in ("wav_end", "core_checks"):
+    for name in ("wav_end", "core_checks", "wifi_checks"):
         out = os.path.join(out_root, name)
         os.makedirs(out, exist_ok=True)
         jobs.append((name, 0, name,

@@ -23,6 +23,8 @@ _NETS = (       # name, bssid, channel, rssi; the auth mode comes from KEYS
     (b"Vodafone-WiFi", b"\x11\x22\x33\x44\x55\x69", 6, -79),
     (b"iPhone di Marco", b"\x11\x22\x33\x44\x55\x6a", 1, -84),
     (b"WiFi-Stazione", b"\x11\x22\x33\x44\x55\x6b", 11, -88),
+    (b"CasaMia", b"\x11\x22\x33\x44\x55\x6c", 1, -58),       # a second access point: a mesh
+    (b"", b"\x11\x22\x33\x44\x55\x6d", 1, -66),               # hidden
 )
 KEYS = {
     "CasaMia": "q",
