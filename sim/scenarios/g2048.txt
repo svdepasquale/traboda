@@ -4,3 +4,5 @@ wait:600,snap:start,key:left,wait:250,key:up,wait:250,key:right,wait:250,key:dow
 wait:600,key:left,key:right,key:left,key:right,wait:500,snap:veloce,hold:A,wait:300,snap:pausa,key:left,key:A,wait:500,snap:giochi
 # Restart from the pause menu: a fresh board.
 wait:600,key:up,wait:300,key:play,wait:300,key:right,key:A,wait:500,snap:nuova
+# B held after a few moves leaves the game; opened again it offers it, and Continua is that board.
+wait:600,key:left,wait:250,key:up,wait:250,key:right,wait:250,key:down,wait:400,snap:lasciata,hold:B,expect:app=home,app:games,wait:500,key:down,key:down,key:down,key:A,expect:text=Partita interrotta,wait:200,snap:domanda,key:A,wait:300,snap:ripresa

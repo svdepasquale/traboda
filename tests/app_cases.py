@@ -129,7 +129,69 @@ async def reaction_scores(system):
     assert got == ("quit", 300, 700), "game over: %r" % (got,)
 
 
-CASES = (pause_box, reaction_scores)
+async def resume_2048(system):
+    """2048: a game left half way is offered again, and gone once it is over or given up."""
+    from traboda.apps.games import g2048
+    system.claim_media = True
+    KEY = "g2048_game"
+
+    async def play(*keys):
+        """The game from the hub to the end of these keys, then until it closes. Not keys:
+        "app" (another app is asked for), and "?" and "over", which wait for a box."""
+        system._home, system._requested_app = False, None
+        task = asyncio.create_task(g2048.main(system))
+        for k in keys:
+            await asyncio.sleep_ms(120)
+            if k == "app":
+                system.request_app("clock")
+            elif k == "?":
+                await until(lambda: simtext.shows("Continua") and simtext.shows("Nuova"),
+                            "the question")
+            elif k == "over":
+                await until(lambda: simtext.shows("Game over") or simtext.shows("Hai vinto!"),
+                            "the end of the game")
+            else:
+                key(system, k.rstrip("!"), 900 if k.endswith("!") else 0)
+        await asyncio.wait_for_ms(task, 4000)
+        return settings.get(KEY)
+
+    moves = ("left", "up", "right", "down")
+    assert await play("B!") is None, "a game with no move is kept"
+    for leave in (("B!",), ("app",), ("play", "left", "A"), ("play", "app"), ("play", "B!")):
+        saved = await play(*(moves + leave))
+        assert saved and saved["moves"] >= 1 and len(saved["cells"]) == 16 and not saved["won"], \
+            "left by %s: %r" % (leave, saved)
+        settings.load()                                     # from the file, as after a restart
+        assert settings.get(KEY) == saved, "not written to the file: %r" % settings.get(KEY)
+        again = await play("?", "A", "B!")
+        assert again == saved, "resumed as %r, want %r" % (again, saved)
+        assert await play("?", "B") == saved, "back from the question loses the game"
+        assert await play("?", "app") == saved, "another app over the question loses the game"
+        assert await play("?", "right", "A", "B!") is None, "Nuova keeps the old game"
+
+    await play(*(moves + ("B!",)))
+    assert await play("A", "play", "right", "A", "B!") is None, "Da capo keeps the old game"
+
+    # The last free cell fills with nothing left to merge: over, whatever tile comes.
+    settings.set(KEY, {"cells": [0, 3, 4, 5, 6, 7, 8, 9, 3, 4, 5, 6, 7, 8, 9, 3], "score": 500,
+                       "moves": 40, "won": False})
+    assert await play("A", "left", "over", "right", "A") is None, "a finished game is kept"
+    assert settings.score("g2048") >= 500, "the finished game has no score"
+
+    # Two 1024s: the win is asked about once, also after a resume.
+    won = {"cells": [10, 10] + [0] * 14, "score": 9000, "moves": 700, "won": False}
+    settings.set(KEY, dict(won))
+    saved = await play("A", "left", "A", "B!")
+    assert saved["won"] and saved["score"] == 11048 and max(saved["cells"]) == 11, saved
+    simtext.drawn.clear()
+    await play("A", "down", "B!")
+    assert not simtext.shows("Continui per un record?"), "the win is announced again"
+    settings.set(KEY, dict(won))
+    assert await play("A", "left", "right", "A", "over", "right", "A") is None, \
+        "a game stopped at 2048 is kept"
+
+
+CASES = (pause_box, reaction_scores, resume_2048)
 
 
 def mkdirs(path):

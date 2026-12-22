@@ -31,7 +31,7 @@ Pinout, quirks and what was measured on a real badge: [docs/hardware.md](docs/ha
 | App | |
 |---|---|
 | Walkman | WAV player with a drawn, spinning cassette; library, shuffle/repeat, seek, LED VU meter. The transport keys control it from anywhere |
-| Giochi | Snake, Blocchi (falling blocks), Mattoncini (breakout), 2048, Vola! (flappy), Memoria (Simon with the LEDs), Riflessi; best scores kept |
+| Giochi | Snake, Blocchi (falling blocks), Mattoncini (breakout), 2048, Vola! (flappy), Memoria (Simon with the LEDs), Riflessi; best scores kept, and a 2048 game left half way can be resumed |
 | Retro-Go | boots the stock emulators (NES, Game Boy/Color, Master System/Game Gear, PC Engine, Lynx, SNES, Doom); exiting Retro-Go comes back here |
 | Luci | LED studio: effects, colours, brightness, speed, torch |
 | Orologio | big clock, timer with the LED strip as progress (it keeps counting in other apps and rings at zero), stopwatch, pomodoro |

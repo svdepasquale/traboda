@@ -1,6 +1,7 @@
 """2048: slide the tiles with the D-pad, equal tiles merge into their sum. Make a 2048
-tile to win, then keep going if you like. The board is redrawn only after a move, with a
-short slide and pop that is skipped when the next key is already waiting."""
+tile to win, then keep going if you like. A game left half way (B held, Esci, the countdown
+ringing) is kept, and offered again the next time. The board is redrawn only after a move,
+with a short slide and pop that is skipped when the next key is already waiting."""
 
 import random
 
@@ -13,6 +14,7 @@ GAME_ID = "g2048"
 TITLE = "2048"
 ICON = "2048"
 MEDIA_KEYS = True
+SAVE_KEY = "g2048_game"     # settings: the game left half way, None without one
 
 TILE = 44
 GAP = 4
@@ -113,6 +115,11 @@ def new_board():
     return cells
 
 
+def _forget():
+    if settings.get(SAVE_KEY):
+        settings.set(SAVE_KEY, None)
+
+
 def _skip_events(sys):
     """Drops stale key events (common.drain would spin on the HOME of a pending app)."""
     if not sys.pending_app():
@@ -153,6 +160,20 @@ class Game:
         self.moves = 0
         self.won = False
         self.best = settings.score(GAME_ID)
+
+    def resume(self, saved):
+        self.cells = list(saved["cells"])
+        self.score = saved["score"]
+        self.moves = saved["moves"]
+        self.won = saved["won"]
+
+    def leave(self):
+        """Out with moves left: the score so far counts, and the game is kept."""
+        settings.score(GAME_ID, self.score)
+        if self.moves:
+            settings.set(SAVE_KEY, {"cells": list(self.cells), "score": self.score,
+                                    "moves": self.moves, "won": self.won})
+        return "quit"
 
     # -- drawing ---------------------------------------------------------------------------
 
@@ -272,13 +293,15 @@ class Game:
                 self.paint()
                 continue
             if kind == sys.HOME:
-                settings.score(GAME_ID, self.score)
-                return "quit"
+                return self.leave()
             if common.wants_pause(ev) or sys.is_back(ev):
                 choice = await common.pause_menu(sys, TITLE)
-                if choice != "resume" or sys.pending_app():
+                if choice == "quit" or sys.pending_app():
+                    return self.leave()
+                if choice == "restart":
                     settings.score(GAME_ID, self.score)
-                    return "quit" if sys.pending_app() else choice
+                    _forget()
+                    return choice
                 self.paint()
                 _skip_events(sys)
                 continue
@@ -293,16 +316,29 @@ class Game:
                 choice = await ui.dialog(sys, "2048!", "Punti: %d\nContinui per un record?" % self.score,
                                          ("Continua", "Basta"), accent=ui.YELLOW)
                 if choice == 1:
+                    _forget()
                     return await common.game_over(sys, GAME_ID, TITLE, self.score, won=True)
                 self.paint()
                 _skip_events(sys)
             if not can_move(self.cells):
                 await sys.sleep_ms(700)
                 _skip_events(sys)
+                _forget()
                 return await common.game_over(sys, GAME_ID, TITLE, self.score, won=self.won)
 
 
 async def main(sys):
     game = Game(sys)
+    saved = settings.get(SAVE_KEY)
+    if saved:
+        game.resume(saved)
+        game.paint()
+        choice = await ui.dialog(sys, TITLE, "Partita interrotta a %d punti" % game.score,
+                                 ("Continua", "Nuova"), accent=ui.YELLOW)
+        if choice is None:
+            return
+        if choice == 1:
+            _forget()
+            game.reset()
     while await game.run() == "restart":
         game.reset()
