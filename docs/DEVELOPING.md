@@ -170,8 +170,8 @@ still not there, the run ends with a traceback, so smoke fails on it), `wifikey:
 `wifisave:NAME=KEY` (saves a network and has the Wi-Fi service try the saved ones, once
 the Wi-Fi app is closed), `screen:off` (as the idle timeout does), `toast:TEXT` (a
 notification), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
-`expect:screen=on`, `expect:toast=TEXT` (empty for none), `expect:setting.KEY=VALUE`
-(each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
+`expect:screen=on`, `expect:leds=off`, `expect:toast=TEXT` (empty for none),
+`expect:setting.KEY=VALUE` (each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
 (no commas in it; most apps read settings as they open). STEPS may be
 `@file` (one step per line): the unix port crashes on arguments of 256 characters
 or more. Fakes live in `sim/fake/` (Wi-Fi with six networks, each with its own key in

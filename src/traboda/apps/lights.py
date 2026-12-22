@@ -239,6 +239,7 @@ class Studio:
         self.dirty = True
 
     def close(self):
+        self.load()         # left from a sub-screen, the quick panel may have changed them
         self.apply()
         if self.dirty:
             settings.save()
