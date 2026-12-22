@@ -16,6 +16,7 @@ sys.path.insert(0, ROOT + "/sim/fake")
 import asyncio  # noqa: E402
 import os  # noqa: E402
 import struct  # noqa: E402
+import time  # noqa: E402
 import vfs  # noqa: E402
 
 import simpaths  # noqa: E402
@@ -345,7 +346,6 @@ async def retro_info(system):
 async def mac_remote(system):
     """In Companion play, next and prev go to the Mac as three fixed lines, only while it
     sends data with a player in it and the badge has no track of its own."""
-    import time
     from traboda.apps import companion
     link, lines = system.hostlink, []
     companion.print = lambda *a: lines.append(a)
@@ -393,8 +393,64 @@ async def mac_remote(system):
     await asyncio.wait_for_ms(task, 2000)
 
 
+async def alarm_alone(system):
+    """An alarm nobody stops ends by itself: silence, the screen may sleep, the track it
+    paused stays paused, the keys are the core's again, and the Timer tab says how long ago
+    the time ran out until a key is pressed."""
+    from traboda.apps import clock
+    from traboda.countdown import IDLE, RING
+    clock.RING_MS = 1500
+    notes = []
+    play = clock._play
+    clock._play = lambda sys, what: (notes.append(what), play(sys, what))
+    settings.set("sleep_after", 2)
+    system.leds.set_effect("off")
+    wav = paths.data("mia.wav")
+    with open(wav, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", 36 + 441000) + b"WAVEfmt "
+                + struct.pack("<IHHIIHH", 16, 1, 1, 22050, 44100, 2, 16)
+                + b"data" + struct.pack("<I", 441000))
+        for _ in range(100):
+            f.write(bytes(4410))
+    p, a, timer = system.player, system.audio, system.timer
+    task = asyncio.create_task(system.run())
+    await asyncio.sleep_ms(300)
+    system.request_app("clock")
+    await until(lambda: system.app_name == "clock", "Clock open")
+    p.load([wav])
+    timer.left = 300
+    timer.start(time.ticks_ms())
+    await until(lambda: timer.state == RING and notes, "the alarm")
+    assert a.paused and system.claim_media, "the alarm rings under the track"
+    await until(lambda: timer.state == IDLE, "the end of the alarm", 4000)
+    await until(lambda: simtext.shows("Tempo scaduto 0 min fa"), "when the time ran out")
+    rung = len(notes)
+    assert p.loaded and a.paused, "the track plays on to an empty room"
+    assert not system.claim_media, "the transport keys still go to Clock"
+    await until(lambda: not system.screen_on, "the screen asleep", 4000)
+    assert len(notes) == rung, "%d notes after the end" % (len(notes) - rung)
+    assert not any(any(c) for c in simstate.leds), "the LEDs still flash"
+    simstate.press(B.UP)                    # wakes the screen, nothing else
+    await asyncio.sleep_ms(80)
+    simstate.release(B.UP)
+    await until(lambda: system.screen_on, "the screen on")
+    await asyncio.sleep_ms(400)
+    assert not simtext.shows("Pronto"), "the key that woke the screen cleared it"
+    key(system, "up")
+    await until(lambda: simtext.shows("Pronto"), "a Timer tab like new")
+    task.cancel()
+
+    tab = clock._Timer(timer)               # days later, on USB power
+    now = tab.over = time.ticks_ms()
+    for minute, want in ((0, "0 min"), (1, "1 min"), (119, "119 min"), (120, "2 h"), (12000, "200 h")):
+        while tab.over_min < minute:
+            now = time.ticks_add(now, 20000)
+            tab.count(now)
+        assert tab.ago() == "Tempo scaduto %s fa" % want, "%d min: %s" % (minute, tab.ago())
+
+
 CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue, nfc_quiet, retro_info,
-         mac_remote)
+         mac_remote, alarm_alone)
 
 
 def mkdirs(path):

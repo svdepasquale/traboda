@@ -2,10 +2,11 @@
 and a 25/5 pomodoro, on tabs switched with left/right.
 
 The countdown is the core's (sys.timer): it keeps counting with the app closed, and at zero
-the core opens the app, which rings. The stopwatch and the pomodoro run only while the app
-is open, so leaving while one runs asks for a second back. Here all three keep the screen
-awake while they run. With a track loaded the core keeps ►► for the music, so every ►►
-action has a D-pad key too.
+the core opens the app, which rings, for five minutes if nobody stops it: then the tab says
+how long ago the time ran out. The stopwatch and the pomodoro run only while the app is
+open, so leaving while one runs asks for a second back. Here all three keep the screen awake
+while they run. With a track loaded the core keeps ►► for the music, so every ►► action has
+a D-pad key too.
 """
 
 import time
@@ -45,6 +46,7 @@ C_TURN = (255, 255, 255)    # pomodoro transitions: blinks against the full phas
 
 # Short notes: audio.tone() builds every sample in Python and the loop waits for it.
 RINGTONE = ((1047, 100, 30), (1319, 100, 30), (1568, 100, 30), (2093, 120, 750))  # Hz, ms, rest
+RING_MS = 5 * 60 * 1000     # then an alarm nobody stops ends: it keeps screen and speaker on
 CHIME_BREAK = ((1319, 100), (1568, 100), (2093, 160))
 CHIME_WORK = ((2093, 100), (1568, 100), (1319, 160))
 
@@ -210,6 +212,9 @@ class _Timer:
         self.note = 0
         self.next_note = 0
         self.next_flash = 0
+        self.rang = 0                       # ticks_ms when the ringtone began
+        self.over = None                    # an alarm nobody stopped: the ticks_ms of zero,
+        self.over_min = 0                   # moved on by a minute for each one counted here
         self.drawn = None
         self.shown = None
 
@@ -222,7 +227,8 @@ class _Timer:
 
     def start_ring(self, now):
         self.note = 0
-        self.next_note = self.next_flash = now
+        self.next_note = self.next_flash = self.rang = now
+        self.over = None
 
     def ring(self, sys, now):
         """One note of the ringtone per call when due, so keys stay responsive."""
@@ -234,6 +240,16 @@ class _Timer:
         if time.ticks_diff(now, self.next_flash) >= 0:
             self.next_flash = time.ticks_add(now, 1000)
             _flash(sys, C_ALARM)
+
+    def count(self, now):
+        """The minutes since zero, one at a time: a difference of ticks holds a few days."""
+        while self.over is not None and time.ticks_diff(now, self.over) >= 60000:
+            self.over = time.ticks_add(self.over, 60000)
+            self.over_min += 1
+
+    def ago(self):
+        m = self.over_min
+        return "Tempo scaduto %s fa" % ("%d min" % m if m < 120 else "%d h" % (m // 60))
 
     def hints(self, app):
         if self.state == RUN:
@@ -275,8 +291,10 @@ class _Timer:
     def draw(self, app, now, full):
         st = self.state
         band = None
-        if full or st != self.drawn:
-            self.drawn = st
+        self.count(now)
+        static = (st, self.over is not None, self.over_min)
+        if full or static != self.drawn:
+            self.drawn = static
             self.shown = None
             _clear()
             self.draw_text(app, now)
@@ -302,7 +320,10 @@ class _Timer:
             gfx.text("premi un tasto qualsiasi", 160, LINE2_Y, ui.TEXT, align=1)
             return
         label = ("Pronto", "In corso", "In pausa")[st]
-        gfx.text(label, 160, LINE1_Y, (ui.TEXT, ui.CYAN, ui.YELLOW)[st], "title", align=1)
+        color = (ui.TEXT, ui.CYAN, ui.YELLOW)[st]
+        if self.over is not None:
+            label, color = self.ago(), ui.RED
+        gfx.text(label, 160, LINE1_Y, color, "title", align=1)
         if st == RUN and app.valid:
             t = tz.now()
             s = t[3] * 3600 + t[4] * 60 + t[5] + (self.remaining(now) + 999) // 1000
@@ -547,6 +568,15 @@ class _App:
             if self.sys.audio.paused:
                 self.sys.player.play_pause()
 
+    def give_up(self):
+        """Nobody stopped the alarm. The track it paused stays paused, or it would play on
+        to the same empty room."""
+        self.timer.over = self.timer.cd.end
+        self.timer.over_min = 0
+        self.paused_music = False
+        self.stop_ring(0)
+        self.unclaim_media()
+
     def unclaim_media(self):
         if self.ring_claim is not None:
             self.sys.claim_media = self.ring_claim
@@ -580,7 +610,10 @@ class _App:
             if not sys.screen_on:
                 sys.wake_screen()
         if self.ringing:
-            self.timer.ring(sys, now)
+            if time.ticks_diff(now, self.timer.rang) >= RING_MS:
+                self.give_up()
+            else:
+                self.timer.ring(sys, now)
         self.pomo.tick(sys, now)
         self.leds(now)
         if self.busy() and time.ticks_diff(now, self.awake) >= 1000:
@@ -689,6 +722,8 @@ class _App:
                     self.stop_ring(m)
                     self.swallow |= m
                 continue
+            if kind == B.PRESS:
+                self.timer.over = None      # seen
             if sys.is_back(ev):
                 if self.exit_until is not None or not self.loses():
                     return
