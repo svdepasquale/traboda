@@ -6,9 +6,10 @@
 For the core, each app in the launcher registry and each game, it runs the steps in
 sim/scenarios/<name>.txt (one steps string per line, # comments) or a default walk
 (open, move around, select, back), and fails on a Python traceback, an "Errore in"
-dialog or a background-task fault (an "errors: [...]" line). Screenshots land in a
-temporary folder (kept with --keep, for a look). The runs go side by side, --jobs at a time
-(default 8; 1 runs them one after another).
+dialog or a background-task fault (an "errors: [...]" line). Companion also runs with the
+Mac's data on stdin, judged the same way. Screenshots land in a temporary folder (kept with
+--keep, for a look). The runs go side by side, --jobs at a time (default 8; 1 runs them one
+after another).
 """
 
 import argparse
@@ -23,6 +24,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_WALK = "wait:900,snap:open,key:down,key:down,key:A,wait:600,snap:select,hold:A,wait:400,hold:A,wait:400,snap:back"
+
+COMPANION = (           # (the stats, a text they put on the screen)
+    ('{"cpu":63.4,"ram":71.2,"batt":88,"charging":true,"ac":true,"host":"esempio",'
+     '"time":"10:24","track":"Brano","artist":"Gruppo","app":"Music","playing":true}',
+     "Brano - Gruppo"),
+    ('{"cpu":"63","batt":true,"host":5,"time":[10,24],"track":{},"playing":1}',
+     "Niente in riproduzione"),
+)
 
 
 def constant(path, name, default=()):
@@ -45,6 +54,11 @@ def scenarios(name):
         return [DEFAULT_WALK]
     lines = [ln.strip() for ln in open(path) if ln.strip() and not ln.strip().startswith("#")]
     return lines or [DEFAULT_WALK]
+
+
+def app_failed(text, rc):
+    return ("Traceback" in text or "Errore in" in text or rc != 0
+            or any(ln.startswith("errors:") for ln in text.splitlines()))
 
 
 def main():
@@ -101,10 +115,17 @@ def main():
             with open(step_file, "w") as f:          # argv >= 256 chars crashes the unix port
                 f.write(prefix + steps)
             jobs.append((name, n, "%s scenario %d" % (name, n),
-                         [args.micropython, sim, out, "@" + step_file], None, env,
-                         lambda text, rc: ("Traceback" in text or "Errore in" in text or rc != 0
-                                           or any(ln.startswith("errors:")
-                                                  for ln in text.splitlines()))))
+                         [args.micropython, sim, out, "@" + step_file], None, env, app_failed))
+
+    # Companion with the Mac's data, which reaches it on stdin: a full line, then one with
+    # fields missing or of the wrong type.
+    for n, (stats, shown) in enumerate(COMPANION):
+        out = os.path.join(out_root, "companion-data-%d" % n)
+        os.makedirs(out, exist_ok=True)
+        jobs.append(("companion data", n, "companion data %d" % n,
+                     [args.micropython, sim, out,
+                      "app:companion,wait:1500,snap:dash,expect:text=" + shown],
+                     "@@TRB stats %s\n" % stats, None, app_failed))
 
     # Host link: malformed commands must not stop the input task (the later ping answers).
     out = os.path.join(out_root, "hostlink")
