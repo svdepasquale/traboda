@@ -4,3 +4,5 @@ wait:500,snap:intro,key:A,wait:300,snap:conto,wait:1500,snap:attesa,key:A,wait:3
 wait:500,key:A,wait:6800,snap:verde_o_lento,wait:5000,snap:lento,key:play,wait:300,snap:pausa,key:left,key:A,wait:500,snap:giochi
 # A held on the intro goes back to the games list.
 wait:500,hold:A,wait:500,snap:giochi
+# Play in the pause box resumes: the countdown starts again.
+wait:500,key:A,wait:2000,key:play,expect:text=riprendi la partita,key:play,expect:text=Pronti,snap:ripresa

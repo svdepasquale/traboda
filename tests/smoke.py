@@ -122,6 +122,12 @@ def main():
                      [args.micropython, os.path.join(ROOT, "tests", name + ".py"), out],
                      None, None, lambda text, rc: rc != 0))
 
+    out = os.path.join(out_root, "app_cases")
+    os.makedirs(out, exist_ok=True)
+    jobs.append(("app_cases", 0, "app_cases",
+                 [args.micropython, os.path.join(ROOT, "tests/app_cases.py"), out],
+                 None, None, lambda text, rc: rc != 0))
+
     # Each run is one simulator process that mostly waits on its scenario's clock, so they
     # run side by side; results are printed and reported in the order above.
     def run(job):

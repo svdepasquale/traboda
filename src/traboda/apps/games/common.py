@@ -98,9 +98,24 @@ async def countdown(sys, redraw):
     sys.show()
 
 
+class _PauseKeys:
+    """The System as the pause box sees it: play arrives as B, which closes the box and
+    resumes whatever button is selected."""
+
+    def __init__(self, sys):
+        self.sys = sys
+
+    def __getattr__(self, name):
+        return getattr(self.sys, name)
+
+    async def event(self, timeout_ms=None):
+        ev = await self.sys.event(timeout_ms)
+        return B.PRESS << 4 | B.B if ev is not None and wants_pause(ev) else ev
+
+
 async def pause_menu(sys, title):
     """Returns "resume", "restart" or "quit" (also when HOME arrived)."""
-    choice = await ui.dialog(sys, title + " - pausa", "▶ riprendi la partita",
+    choice = await ui.dialog(_PauseKeys(sys), title + " - pausa", "▶ riprendi la partita",
                              ("Riprendi", "Da capo", "Esci"), accent=ui.YELLOW)
     if choice is None:
         return "quit" if sys.leaving() else "resume"
