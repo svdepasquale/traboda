@@ -38,7 +38,7 @@ Pinout, quirks and what was measured on a real badge: [docs/hardware.md](docs/ha
 | Badge | conference name tag with your nickname and a matching LED animation; one style adds a QR code of a link or any text |
 | Synth | seven-note instrument on the keys plus an 8-step sequencer on the LEDs |
 | NFC | reads ISO 14443-A cards and tags (UID, type, NTAG/Ultralight NDEF, MIFARE Classic default keys), saves dumps, writes URL/text to NTAG stickers. Hold cards over the Cyber Saiyan logo, where the antenna coil is |
-| Wi-Fi | scan, connect with an on-screen keyboard, saved networks, channel chart, NTP |
+| Wi-Fi | scan, connect with an on-screen keyboard, saved networks (each as a QR code a guest's phone can join from), channel chart, NTP |
 | Bluetooth | BLE scanner with vendors, a Geiger-style finder, and "Badge vicini" to spot other Traboda badges |
 | Meteo | Open-Meteo forecast for Italian cities, cached offline |
 | Companion | your Mac's CPU, RAM, battery and now-playing, pushed over USB by `tools/companion.py` (macOS) |

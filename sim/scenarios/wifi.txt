@@ -38,3 +38,10 @@ hold:A,expect:app=home,wifisave:CasaMia=q,wifisave:Vodafone-WiFi=q,net:connectin
 # Auto-connect switched off during an attempt: it stops there, and the network in range that
 # came next is not joined.
 hold:A,expect:app=home,wifisave:CasaMia=q,wifisave:Vodafone-WiFi=q,net:connecting=Vodafone-WiFi,app:wifi,key:down,key:down,key:down,key:right,wait:3500,snap:auto_off_durante,net:failed
+# The QR code of a saved network: over the network in use (Dimentica, QR, Annulla), with the
+# quick panel over the code and B back to the list, where Dimentica still forgets it.
+wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,net:connected=RomHackCamp,key:down,key:A,wait:400,key:A,wait:300,snap:opzioni,key:right,key:A,wait:1500,snap:qr_aperta,hold:play,wait:400,key:B,wait:300,snap:qr_ridisegno,key:B,wait:300,snap:lista,key:A,wait:300,key:A,wait:400,expect:setting.wifi=[]
+# Over one not in use (Connetti, Dimentica, QR): the code, one too long for it, B held goes home;
+# Dimentica forgets the network it is on.
+hold:A,expect:app=home,wifisave:CasaMia=qwertyuiop,app:wifi,key:down,key:A,wait:400,key:A,wait:300,key:right,key:right,snap:opzioni,key:A,wait:1500,snap:qr_protetta,key:B,wait:300,key:A,wait:300,key:right,key:A,wait:400,expect:setting.wifi=[]
+hold:A,expect:app=home,wifisave:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;=;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;,app:wifi,key:down,key:A,wait:400,key:A,wait:300,key:left,key:A,wait:900,snap:qr_lungo,down:B,wait:900,up:B,expect:app=home

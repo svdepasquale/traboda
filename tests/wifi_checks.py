@@ -5,6 +5,9 @@
 The channel chart: a mesh puts several access points on the air under one name, and hidden
 networks have none. The network list keeps one row per name, but on the chart and in
 "Canale più libero" each access point takes up its channel.
+
+The QR code of a saved network: the characters with a meaning in its text are escaped, an
+open network has no password in it, and the longest name and password fit a code.
 """
 
 import sys
@@ -15,7 +18,7 @@ sys.path.insert(0, ROOT + "/sim/fake")
 
 import network  # noqa: E402
 
-from traboda import board, gfx, net, paths, ui  # noqa: E402
+from traboda import board, gfx, net, paths, qr  # noqa: E402
 from traboda.apps import wifi  # noqa: E402
 from traboda.aw9523 import AW9523  # noqa: E402
 from traboda.display import Display  # noqa: E402
@@ -67,3 +70,12 @@ for aps, free, total, counts in CASES:
     bars = [t for t, _, y in drawn if 70 < y < 160]         # the counts sit on the bars
     assert bars == [str(counts[ch]) for ch in sorted(counts)], "bars %r" % bars
 print("wifi channels: %d scans ok" % len(CASES))
+
+for name, password, want in (
+        ("CasaMia", "segreta", "WIFI:T:WPA;S:CasaMia;P:segreta;;"),
+        ("Bar", "", "WIFI:T:nopass;S:Bar;;"),
+        ('Da "Pino": bar;', "a,b\\c;d", 'WIFI:T:WPA;S:Da \\"Pino\\"\\: bar\\;;P:a\\,b\\\\c\\;d;;')):
+    got = wifi._qr_text(name, password)
+    assert got == want, "QR text of %r: %r, want %r" % (name, got, want)
+assert qr.choose(len(wifi._qr_text("n" * 32, "p" * 63).encode())), "the longest network has no code"
+print("wifi qr text ok")

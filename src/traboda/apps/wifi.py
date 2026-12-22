@@ -663,15 +663,60 @@ async def _saved_screen(nav):
             return None
         sel = items.index(it)
         name = gfx.ellipsize(it.tag, 264)
+        password = _saved().get(it.tag)
         if it.tag == cur:
-            if await ui.dialog(nav, name, "Connessa ora. Dimenticarla? La connessione resta "
-                               "attiva.", ("Dimentica", "Annulla")) == 0:
+            c = await ui.dialog(nav, name, "Connessa ora. Dimenticarla? La connessione resta "
+                                "attiva.", ("Dimentica", "QR", "Annulla"))
+            if c == 0:
                 net.forget(it.tag)
+            elif c == 1:
+                await _qr_screen(nav, it.tag, password)
             continue
-        c = await ui.dialog(nav, name, "Rete salvata", ("Connetti", "Dimentica"))
+        c = await ui.dialog(nav, name, "Rete salvata", ("Connetti", "Dimentica", "QR"))
         # a saved network is secure when a password is known for it
-        if c == 0 and await _connect(nav, it.tag, bool(_saved().get(it.tag))):
+        if c == 0 and await _connect(nav, it.tag, bool(password)):
             return None
         if c == 1:
             net.forget(it.tag)
+        elif c == 2:
+            await _qr_screen(nav, it.tag, password)
     return None
+
+
+def _qr_text(ssid, password):
+    """What a phone's camera takes as "join this network"."""
+    def esc(s):
+        return "".join("\\" + c if c in '\\;,:"' else c for c in s)
+
+    if not password:
+        return "WIFI:T:nopass;S:%s;;" % esc(ssid)
+    return "WIFI:T:WPA;S:%s;P:%s;;" % (esc(ssid), esc(password))
+
+
+async def _qr_screen(nav, ssid, password):
+    """A saved network as a QR code, for a guest's phone to join it."""
+    from . import badge                 # draws the QR style; only this screen needs it here
+    text = _qr_text(ssid, password)
+    width = badge._qr_box(text)[2] - 12
+    while True:
+        code = badge._qr_code(text)
+        gfx.clear(ui.BG)
+        ui.statusbar(nav)
+        x = 6 + width // 2
+        icons.draw(gfx.fb, ICON, x - 16, 32, 2)
+        for i, line in enumerate(gfx.wrap(ssid, width)[:4]):
+            gfx.text(line, x, 76 + 18 * i, ui.TEXT, align=1)
+        for i, line in enumerate(gfx.wrap("inquadra per collegarti ►", width)):
+            gfx.text(line, x, 160 + 18 * i, ui.DIM, align=1)
+        ui.footer([("B", "Indietro")])
+        badge._draw_qr(text, code)
+        nav.show()
+        if code == badge.QR_PENDING:    # the frame is up: now the slow part
+            badge._draw_qr(text, badge._qr_code(text, True))
+            nav.show(badge.QR_TOP, badge.QR_TOP + badge.QR_H)
+        while True:
+            ev = await nav.event()
+            if B.kind(ev) == nav.REDRAW:
+                break
+            if nav.is_back(ev):
+                return
