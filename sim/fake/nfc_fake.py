@@ -1,10 +1,14 @@
 """A fake MFRC522 for the simulator: one card always on the reader, chosen by kind.
 
-nfc.py picks this up when TRABODA_NFC_FAKE is set (ntag215 | mclassic), so the result,
-NDEF, sector-dump and write screens can be exercised without hardware (real SPI reads
-zero in the sim, i.e. no card). The page store persists writes so verify-after-write
+nfc.py picks this up when TRABODA_NFC_FAKE is set (ntag215, or one of CLASSIC), so the
+result, NDEF, sector-dump and write screens can be exercised without hardware (real SPI
+reads zero in the sim, i.e. no card). The page store persists writes so verify-after-write
 passes.
 """
+
+# MIFARE kinds: (SAK, sectors)
+CLASSIC = {"mmini": (0x09, 5), "mclassic": (0x08, 16), "mplus2k": (0x10, 32),
+           "mclassic4k": (0x18, 40), "mplus4k": (0x11, 40)}
 
 
 def _ntag215_pages():
@@ -34,9 +38,10 @@ class FakeReader:
     def __init__(self, kind="ntag215"):
         self.kind = kind
         self._sector = None
-        if kind == "mclassic":
+        self.sectors = 0
+        if kind in CLASSIC:
             self.uid = b"\xde\xad\xbe\xef"
-            self.sak = 0x08
+            self.sak, self.sectors = CLASSIC[kind]
             self.atqa = b"\x04\x00"
             self.block0 = _classic_block0()
         else:
@@ -61,14 +66,21 @@ class FakeReader:
         self._sector = None
 
     def get_version(self):
-        if self.kind == "mclassic":
+        if self.sectors:
             return None
         return b"\x00\x04\x04\x02\x01\x00\x11\x03"
 
+    @staticmethod
+    def _sector_of(block):
+        """4 blocks a sector, 16 from sector 32 on (block 128)."""
+        return block // 4 if block < 128 else 32 + (block - 128) // 16
+
     def auth(self, mode, block, key, uid):
-        sector = block // 4
-        ok = (key == b"\xff\xff\xff\xff\xff\xff" and sector < 8) or \
-             (key == b"\xa0\xa1\xa2\xa3\xa4\xa5" and 8 <= sector < 12)
+        """The factory key opens sectors 0-7 and 32-35, the MAD key 8-11, nothing the rest."""
+        sector = self._sector_of(block)
+        ok = sector < self.sectors and (
+            (key == b"\xff\xff\xff\xff\xff\xff" and (sector < 8 or 32 <= sector < 36))
+            or (key == b"\xa0\xa1\xa2\xa3\xa4\xa5" and 8 <= sector < 12))
         self._sector = sector if ok else None
         return ok
 
@@ -76,8 +88,8 @@ class FakeReader:
         self._sector = None
 
     def read_block(self, block):
-        if self.kind == "mclassic":
-            if self._sector is None or block // 4 != self._sector:
+        if self.sectors:
+            if self._sector is None or self._sector_of(block) != self._sector:
                 return None
             return self.block0 if block == 0 else bytes(16)
         out = bytearray()
@@ -86,7 +98,7 @@ class FakeReader:
         return bytes(out)
 
     def ul_write(self, page, data):
-        if self.kind == "mclassic":
+        if self.sectors:
             return False
         self.pages[page] = bytes(data[:4])
         return True

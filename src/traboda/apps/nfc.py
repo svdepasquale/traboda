@@ -274,6 +274,15 @@ def guess_type(sak, gv):
     return "Sconosciuta", "tipo non riconosciuto", "unknown"
 
 
+# MIFARE sectors by SAK: Mini, Plus 2K, Plus 4K, Classic 4K; every other kind has 16
+_SECTORS = {0x09: 5, 0x10: 32, 0x11: 40, 0x18: 40}
+
+
+def _trailer(sector):
+    """The block with a sector's keys, its last: 4 blocks a sector, 16 from sector 32 on."""
+    return sector * 4 + 3 if sector < 32 else 128 + (sector - 32) * 16 + 15
+
+
 def _dump_rows(raw, start, count):
     rows = []
     for p in range(start, start + count):
@@ -307,7 +316,7 @@ async def _read_ntag(sys, reader):
     return raw, size
 
 
-async def _read_classic(sys, reader, uid):
+async def _read_classic(sys, reader, uid, count):
     ui.header(sys, "MIFARE", "nfc")
     gfx.text("Lettura settori", 160, 92, ui.CYAN, "title", align=1)
     ui.footer([("B", "Indietro")])
@@ -315,13 +324,12 @@ async def _read_classic(sys, reader, uid):
     reader.halt()                      # the card is ACTIVE from _poll: halt so WUPA can re-select
     opened = []
     key0 = None
-    for sector in range(16):
-        trailer = sector * 4 + 3
+    for sector in range(count):
         found = None
         for key in _KEYS:
             if reader.request() is None or reader.select() is None:
                 break
-            if reader.auth(AUTH_A, trailer, key, uid):
+            if reader.auth(AUTH_A, _trailer(sector), key, uid):
                 found = key
                 reader.halt()          # HLTA (encrypted while crypto is on) drops the card to HALT
                 break
@@ -330,7 +338,7 @@ async def _read_classic(sys, reader, uid):
         opened.append(found is not None)
         if sector == 0 and found is not None:
             key0 = found
-        gfx.bar(40, 140, 240, 14, (sector + 1) / 16.0, ui.ACCENT, ui.PANEL, 4)
+        gfx.bar(40, 140, 240, 14, (sector + 1) / count, ui.ACCENT, ui.PANEL, 4)
         sys.show(140, 154)
         await sys.sleep_ms(1)
     block0 = None
@@ -358,7 +366,7 @@ async def read_card(sys, reader, uid, sak, atqa):
         info["records"] = [describe_record(r) for r in ndef_records(ndef_message(raw[16:]))]
         info["dump"] = _dump_rows(raw, 4, 6)
     elif kind == "classic":
-        opened, block0 = await _read_classic(sys, reader, uid)
+        opened, block0 = await _read_classic(sys, reader, uid, _SECTORS.get(sak, 16))
         info["sectors"] = opened
         info["block0"] = _hex(block0, "") if block0 else None
     return info
@@ -425,12 +433,13 @@ def _draw_classic(info):
         if o:
             n_open += 1
     gfx.text("Settori aperti %d/%d" % (n_open, len(opened)), 10, 114, ui.ACCENT, "small")
-    cw = 36
+    # cells: how many in a row, their pitch, the gap between them, the number's offset
+    cols, cw, ch, gap, dy = (8, 36, 24, 4, 3) if len(opened) <= 16 else (16, 18, 17, 2, 1)
     for i in range(len(opened)):
-        cx = 12 + (i % 8) * cw
-        cy = 128 + (i // 8) * 24
-        gfx.round_rect(cx, cy, cw - 4, 20, 4, ui.GREEN if opened[i] else ui.PANEL2)
-        gfx.text("%d" % i, cx + (cw - 4) // 2, cy + 3, ui.BLACK if opened[i] else ui.DIM,
+        cx = 12 + (i % cols) * cw
+        cy = 128 + (i // cols) * ch
+        gfx.round_rect(cx, cy, cw - gap, ch - gap, gap, ui.GREEN if opened[i] else ui.PANEL2)
+        gfx.text("%d" % i, cx + (cw - gap) // 2, cy + dy, ui.BLACK if opened[i] else ui.DIM,
                  "small", align=1)
     block0 = info.get("block0")
     if block0:

@@ -1,7 +1,7 @@
 # smoke.py runs these with no env unless a line sets one (env: right after app:): the lines
 # without it let the real driver read 0 (no card), so they exercise the idle screen, the
-# empty archive and back navigation; the lines with TRABODA_NFC_FAKE=ntag215 (or =mclassic)
-# run the fake reader, i.e. a card always on the reader. The same env drives
+# empty archive and back navigation; the lines with TRABODA_NFC_FAKE=ntag215 (or a MIFARE kind
+# of sim/fake/nfc_fake.py) run the fake reader, i.e. a card always on the reader. The same env drives
 # `micropython sim/run.py` by hand.
 # Idle scan screen, then the (empty) archive.
 app:nfc,wait:900,snap:idle,key:A,wait:500,snap:archivio_vuoto
@@ -17,6 +17,11 @@ app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,key:A,wait:300,key:down,wait:200,
 # Same tag again, then back: the idle screen returns (debounced).
 app:nfc,env:TRABODA_NFC_FAKE=ntag215,wait:1000,hold:A,wait:700,snap:idle_debounce
 # MIFARE Classic 1K result: sector grid + block 0.
-app:nfc,env:TRABODA_NFC_FAKE=mclassic,wait:1300,snap:mifare
+app:nfc,env:TRABODA_NFC_FAKE=mclassic,wait:1300,expect:text=Settori aperti 12/16,snap:mifare
+# The other MIFARE sizes: 5 sectors on a Mini, 32 and 40 on the 2K and 4K.
+app:nfc,env:TRABODA_NFC_FAKE=mmini,wait:1000,expect:text=Settori aperti 5/5,snap:mini
+app:nfc,env:TRABODA_NFC_FAKE=mplus2k,wait:1300,expect:text=Settori aperti 12/32,snap:plus2k
+app:nfc,env:TRABODA_NFC_FAKE=mclassic4k,wait:1300,expect:text=Settori aperti 16/40,snap:classic4k
+app:nfc,env:TRABODA_NFC_FAKE=mplus4k,wait:1300,expect:text=Settori aperti 16/40,snap:plus4k
 # Archive browse (empty under smoke; with a prior save run's fs dir: open, view, delete).
 app:nfc,wait:800,key:A,wait:400,snap:archivio,key:A,wait:400,snap:dettaglio,key:A,wait:300,snap:elimina,key:A,wait:500,snap:vuoto
