@@ -45,16 +45,20 @@ def human(n):
 def wav_name(path, ascii_only=False):
     """The source's name as a WAV, minus the characters FAT does not allow. ascii_only
     for the SD card: the badge reads FAT names in code page 437, so an accented name
-    written by the Mac cannot be listed there ("Perché" becomes "Perche")."""
+    written by the Mac cannot be listed there ("Perché" becomes "Perche"). Elsewhere the
+    accents are composed: the badge's fonts have "é", not "e" and a combining accent."""
     base = os.path.splitext(os.path.basename(path))[0]
     if ascii_only:
         base = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
+    else:
+        base = unicodedata.normalize("NFC", base)
     base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", base).strip(" .")[:120]
     return (base or "brano") + ".wav"
 
 
 def convert(src, dst, hq):
-    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", src,
+    # file: or a colon in the name reads as a protocol ("AC:DC.mp3")
+    cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", "file:" + src,
            "-vn", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
            "-ac", "2" if hq else "1", "-ar", "44100" if hq else "22050", "-c:a", "pcm_s16le", dst]
     r = subprocess.run(cmd, capture_output=True, text=True)
