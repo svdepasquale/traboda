@@ -249,7 +249,55 @@ async def file_times(system):
                        for t in (before, after)], "internal memory: %s, now %s" % (got, after)
 
 
-CASES = (pause_box, reaction_scores, resume_2048, file_times)
+async def file_queue(system):
+    """File > Riproduci queues the folder's WAVs from the chosen one; a chosen file that does
+    not play says so and leaves nothing queued."""
+    from traboda.apps import files
+    pcm = bytes(4000)
+    good = (b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt "
+            + struct.pack("<IHHIIHH", 16, 1, 1, 22050, 44100, 2, 16)
+            + b"data" + struct.pack("<I", len(pcm)) + pcm)
+    for name, data in (("a.wav", good), ("B.WAV", good), ("c.wav", b"RIFF"), ("d.txt", b"x")):
+        with open(paths.data(name), "wb") as f:
+            f.write(data)
+    os.mkdir(paths.data("e.wav"))           # a folder: listed first, with "sd"
+    os.mkdir(paths.data("one"))
+    with open(paths.data("one/only.wav"), "wb") as f:
+        f.write(good)
+    p = system.player
+
+    async def tap(*names):
+        for name in names:
+            key(system, name)
+            await asyncio.sleep_ms(60)
+
+    task = asyncio.create_task(files.main(system))
+    await tap("down", "down", "down", "down", "A")
+    await until(lambda: simtext.shows("Riproduci"), "the file's menu")
+    await tap("A")
+    await until(lambda: p.loaded, "a queue")
+    queue = [t.rsplit("/", 1)[1] for t in p.queue]
+    assert (queue, p.index) == (["a.wav", "B.WAV", "c.wav"], 1), "queue %s from %d" % (queue, p.index)
+    await until(lambda: simtext.shows("♪ B"), "the toast")
+    await tap("B", "B")                     # ends the toast, then the menu
+    p.next()
+    await asyncio.sleep_ms(100)
+    assert p.current == paths.data("c.wav"), "next goes to %s" % p.current
+
+    await tap("down", "A")
+    await until(lambda: simtext.shows("Riproduci"), "the bad file's menu")
+    await tap("A")
+    await until(lambda: simtext.shows("Impossibile riprodurre"), "the error")
+    assert not p.loaded and not p.queue, "a bad file leaves %s queued" % p.queue
+    await tap("A", "B", "up", "up", "up", "up", "A")        # the box, the menu, "one"
+    await until(lambda: simtext.shows("only.wav"), "the folder")
+    await tap("A", "A")
+    await until(lambda: p.loaded, "the only track")
+    assert p.queue == [paths.data("one/only.wav")], "alone in its folder: %s" % p.queue
+    task.cancel()
+
+
+CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue)
 
 
 def mkdirs(path):

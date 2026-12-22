@@ -1,5 +1,6 @@
 """File: the internal memory and the SD card. Folders first with sizes, a text pager (hex
-for binary files), details, delete with confirmation, and WAV playback."""
+for binary files), details, delete with confirmation, and WAV playback (a folder's WAVs are
+queued from the chosen one)."""
 
 import os
 import time
@@ -211,11 +212,14 @@ def _where(vols, path):
     return rel if best is vols[0] else "SD:" + rel
 
 
+def _is_wav(name):
+    return name.lower().endswith(".wav")
+
+
 def _icon(name):
-    low = name.lower()
-    if low.endswith(".wav"):
+    if _is_wav(name):
         return "music"
-    return "f_text" if low.endswith(TEXT_EXT) else "f_file"
+    return "f_text" if name.lower().endswith(TEXT_EXT) else "f_file"
 
 
 def _scan(sys, folder):
@@ -301,7 +305,8 @@ def _items(entries, up):
 
 
 async def _listing(sys, vols, folder, focus, at, up):
-    """One folder. Returns (tag, row) for the row picked (or ("up",) for back), or None."""
+    """One folder. Returns (tag, row, the folder's WAV names) for the row picked (or ("up",)
+    for back), or None."""
     note = None
     bad = 0
     try:
@@ -312,6 +317,7 @@ async def _listing(sys, vols, folder, focus, at, up):
     if len(vols) > 1:                       # the card's mount point has its own row
         entries = [e for e in entries if _join(folder, e[0]) != vols[1][1]]
     items = _items(entries, up)
+    wavs = [e[0] for e in entries if not e[1] and _is_wav(e[0])]
     if not entries and note is None:
         note = "Nomi illeggibili: togli gli accenti" if bad else "Cartella vuota"
     sel = max(0, min(at, len(items) - 1)) if at else 1 if up and entries else 0
@@ -363,11 +369,11 @@ async def _listing(sys, vols, folder, focus, at, up):
         if sys.leaving():
             return None
         if sys.is_back(ev):
-            return (("up",), sel) if up else None
+            return (("up",), sel, wavs) if up else None
         if not items:
             continue
         if k == B.A and kind == B.CLICK:
-            return items[sel].tag, sel
+            return items[sel].tag, sel, wavs
         if kind not in (B.PRESS, B.REPEAT):
             continue
         if k == B.UP:
@@ -375,18 +381,18 @@ async def _listing(sys, vols, folder, focus, at, up):
         elif k == B.DOWN:
             sel = (sel + 1) % len(items)
         elif k == B.LEFT and up and kind == B.PRESS:
-            return ("up",), sel
+            return ("up",), sel, wavs
         elif k == B.RIGHT and kind == B.PRESS and items[sel].tag[0] == "dir":
-            return items[sel].tag, sel
+            return items[sel].tag, sel, wavs
 
 
 # -- file actions --------------------------------------------------------------------------
 
-async def _actions(sys, vols, folder, name, size):
-    """The menu of one file, until back or the file is deleted."""
+async def _actions(sys, vols, folder, name, size, wavs):
+    """The menu of one file, until back or the file is deleted. wavs: the folder's WAVs."""
     path = _join(folder, name)
     items = []
-    if name.lower().endswith(".wav"):
+    if _is_wav(name):
         items.append(ui.Item("Riproduci", None, "music", tag="play"))
     items += [ui.Item("Visualizza", None, "f_text", tag="view"),
               ui.Item("Info", None, "info", tag="info"),
@@ -401,7 +407,7 @@ async def _actions(sys, vols, folder, name, size):
             return
         sel = items.index(it)
         if it.tag == "play":
-            await _play(sys, path)
+            await _play(sys, [_join(folder, n) for n in wavs], path)
         elif it.tag == "view":
             await _view(sys, path, name, size)
         elif it.tag == "info":
@@ -410,8 +416,9 @@ async def _actions(sys, vols, folder, name, size):
             return
 
 
-async def _play(sys, path):
-    sys.player.load([path], 0)
+async def _play(sys, tracks, path):
+    """Plays path; the folder's other tracks follow it, and next and prev move among them."""
+    sys.player.load(tracks, tracks.index(path))
     await sys.sleep_ms(250)                 # a bad file fails at once
     if sys.audio.error:
         err = sys.audio.error
@@ -594,7 +601,7 @@ def _kind(path, name):
     """(type, format or None)."""
     try:
         with open(path, "rb") as f:
-            if name.lower().endswith(".wav"):
+            if _is_wav(name):
                 from ..audio import parse_wav
                 rate, channels, bits, n = parse_wav(f)
                 secs = n // max(1, rate * channels * bits // 8)
@@ -676,7 +683,7 @@ async def main(sys):
         r = await _listing(sys, vols, folder, focus, at, folder != roots[0] or len(vols) > 1)
         if r is None:
             return
-        tag, at = r
+        tag, at, wavs = r
         if tag[0] == "up":
             if folder in roots:
                 folder = None
@@ -685,5 +692,5 @@ async def main(sys):
         elif tag[0] == "dir":
             folder, focus, at = _join(folder, tag[1]), None, 0
         else:
-            await _actions(sys, vols, folder, tag[1], tag[2])
+            await _actions(sys, vols, folder, tag[1], tag[2], wavs)
             focus = tag[1]
