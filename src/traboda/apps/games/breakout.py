@@ -170,8 +170,8 @@ class Game:
         self.nrects = 0
 
     def tick_leds(self):
-        """Fades the hit columns; the frame is handed over every time because a flash
-        replaces the engine's frame list."""
+        """Fades the hit columns and hands the frame over; the first call also takes the LEDs
+        from the user's effect (leds_frame() sets "custom")."""
         if self.glowing:
             self.glowing = False
             for c in range(11):

@@ -267,8 +267,8 @@ class Game:
             self.leds[11 + c] = color if c < n else _OFF
 
     def show_leds(self):
-        """Top row: a sweep for every pipe passed. Handed over every frame because a
-        flash replaces the engine's frame list."""
+        """Top row: a sweep for every pipe passed. The first call also takes the LEDs from the
+        user's effect (leds_frame() sets "custom")."""
         s = self.sweep
         for c in range(11):
             d = c - s if c > s else s - c
