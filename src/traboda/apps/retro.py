@@ -2,19 +2,12 @@
 installed, where the ROMs go, its keys on this badge, and the reboot into it."""
 
 from .. import buttons as B
-from .. import gfx, icons, settings, ui
+from .. import gfx, icons, retrogo, settings, ui
 
 TITLE = "Retro-Go"
 ICON = "retro"
 MEDIA_KEYS = False
 
-# (partition label, name, what it runs)
-PARTS = (
-    ("launcher", "Launcher", "Il menu: scegli il gioco e l'emulatore"),
-    ("retro-core", "Emulatori",
-     "NES, SNES, Game Boy/Color, Lynx, PC Engine, Master System, Game Gear, Coleco, Game&Watch"),
-    ("prboom-go", "Doom", "PrBoom: Doom e i WAD in /roms/doom"),
-)
 ROMS = (("nes", "NES"), ("snes", "SNES"), ("gb", "Game Boy"), ("gbc", "GB Color"),
         ("sms", "Master Sys"), ("gg", "Game Gear"), ("col", "Coleco"), ("pce", "PC Engine"),
         ("lnx", "Lynx"), ("gw", "Game&Watch"), ("doom", "Doom (WAD)"))
@@ -27,28 +20,6 @@ TAB_Y = 50
 BODY_Y = 78
 
 
-def _installed():
-    """Labels of the app partitions holding a firmware image (it starts with 0xE9): the
-    partition table lists Retro-Go's three on every badge, flashed or erased."""
-    try:
-        import esp32
-        found = esp32.Partition.find(esp32.Partition.TYPE_APP)
-    except (ImportError, OSError):
-        return []
-    out = []
-    head = bytearray(4)
-    for p in found:
-        try:
-            p.readblocks(0, head)
-        except AttributeError:              # the simulator's partitions hold no data
-            head[0] = 0xE9
-        except OSError:
-            continue
-        if head[0] == 0xE9:
-            out.append(p.info()[4])
-    return out
-
-
 def _sd_present(sys):
     try:
         return sys.sd_mounted or sys.power.sd_present()
@@ -58,7 +29,7 @@ def _sd_present(sys):
 
 def _frame(sys, parts):
     ui.header(sys, TITLE, ICON)
-    missing = [p[0] for p in PARTS if p[0] not in parts]
+    missing = [p[0] for p in retrogo.PARTS if p[0] not in parts]
     if "launcher" in missing:
         gfx.text("✗ non installato", 310, 22, ui.RED, align=-1)
     elif missing:
@@ -79,7 +50,7 @@ def _tabs(tab):
 
 def _emulators(parts):
     y = BODY_Y
-    for label, name, what in PARTS:
+    for label, name, what in retrogo.PARTS:
         lines = gfx.wrap(what, 284, "small")
         h = 22 + 12 * len(lines)
         gfx.round_rect(8, y, 304, h, 6, ui.PANEL)
@@ -174,7 +145,7 @@ async def _launch(sys, parts):
 
 
 async def main(sys):
-    parts = _installed()
+    parts = retrogo.installed()
     tab = 0
     full = True
     while True:

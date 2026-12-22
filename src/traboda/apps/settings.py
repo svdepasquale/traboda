@@ -4,7 +4,7 @@ restart, standby and factory reset. Changes apply at once and are saved on leavi
 import os
 import time
 
-from .. import VERSION, gfx, icons, net, paths, settings, tz, ui
+from .. import VERSION, gfx, icons, net, paths, retrogo, settings, tz, ui
 from .. import buttons as B
 
 TITLE = "Impostazioni"
@@ -19,7 +19,6 @@ STANDBY = ("15 min", "30 min", "60 min", "mai")
 ZONES = (tuple("UTC-%02d:00" % h for h in range(12, 0, -1))
          + ("UTC", "Europe/London", "UTC+01:00", "Europe/Rome", "UTC+02:00", "Europe/Athens")
          + tuple("UTC+%02d:00" % h for h in range(3, 15)))
-RETRO_PARTS = ("launcher", "retro-core", "prboom-go")
 
 icons.register("set_screen", (
     "................",
@@ -612,15 +611,11 @@ def _info_fixed(sys):
     except AttributeError:          # the unix port has no os.uname()
         mp = "v%d.%d.%d" % _sys.implementation.version[:3]
         chip = _sys.platform
-    try:
-        import esp32
-        labels = [p.info()[4] for p in esp32.Partition.find(esp32.Partition.TYPE_APP)]
-    except (ImportError, OSError):
-        labels = []
-    missing = [p for p in RETRO_PARTS if p not in labels]
+    images = retrogo.installed()
+    missing = [name for label, name, _ in retrogo.PARTS if label not in images]
     if not missing:
-        retro = "3 partizioni su 3"
-    elif len(missing) == len(RETRO_PARTS):
+        retro = "installato"
+    elif "launcher" not in images:          # nothing starts without it, as in its own app
         retro = "non installato"
     else:
         retro = "manca " + ", ".join(missing)

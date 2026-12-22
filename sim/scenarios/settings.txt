@@ -13,7 +13,7 @@ wait:800,key:down,key:down,key:down,key:down,key:A,wait:400,snap:ora,key:down,ke
 # Test tasti: a few keys, then A held 2 s to leave.
 wait:800,key:up,key:up,key:up,key:up,key:up,key:A,wait:400,key:left,key:play,wait:200,snap:tasti,down:A,wait:1200,snap:uscita,wait:1100,up:A,wait:300,snap:root
 # Info sistema, one page down.
-wait:800,key:up,key:up,key:up,key:up,key:A,wait:600,snap:info,key:right,wait:300,snap:info2
+wait:800,key:up,key:up,key:up,key:up,key:A,wait:600,snap:info,key:right,wait:300,expect:text=installato,snap:info2
 # Riavvia: the dialog defaults to Annulla.
 wait:800,key:up,key:up,key:up,key:A,wait:300,snap:riavvia,key:A,wait:300,snap:annullato
 # Riavvia dialog, play held: the quick panel covers the screen, B closes it, the box is left on a clean background.

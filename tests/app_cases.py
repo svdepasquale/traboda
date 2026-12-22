@@ -321,7 +321,28 @@ async def nfc_quiet(system):
                                                                        simstate.audio_bytes)
 
 
-CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue, nfc_quiet)
+async def retro_info(system):
+    """Info sistema tells a Retro-Go partition with an image from an erased one, as the
+    Retro-Go app does."""
+    import esp32
+    from traboda import ui
+    from traboda.apps import settings as app
+    full = ["launcher", "retro-core", "prboom-go"]
+    for erased, want in ((full, "non installato"), ((), "installato"),
+                         (("launcher",), "non installato"), (("prboom-go",), "manca Doom"),
+                         (("retro-core", "prboom-go"), "manca Emulatori, Doom")):
+        def readblocks(self, block, buf):
+            buf[0] = 0xFF if self.info()[4] in erased else 0xE9
+        esp32.Partition.readblocks = readblocks
+        try:
+            text, color = app._info_fixed(system)["retro"]
+        finally:
+            del esp32.Partition.readblocks
+        assert text == want == gfx.ellipsize(text, 184), "%r erased: %r" % (erased, text)
+        assert color == (ui.ORANGE if erased else ui.GREEN), "%r in the wrong colour" % text
+
+
+CASES = (pause_box, reaction_scores, resume_2048, file_times, file_queue, nfc_quiet, retro_info)
 
 
 def mkdirs(path):
