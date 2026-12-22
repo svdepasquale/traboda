@@ -37,6 +37,7 @@ sys.path.insert(0, HERE)
 import badge  # noqa: E402
 import dev  # noqa: E402
 
+PROC = "/proc"          # Linux's CPU and memory counters; macOS has none
 PLAYERS = ("Music", "Spotify")
 NOW_PLAYING = """tell application "%s"
   if player state is stopped then return ""
@@ -57,8 +58,42 @@ def _clean(s, n=60):
     return "".join(c for c in s if c >= " " and ord(c) <= 0xFFFF).strip()[:n]
 
 
+def _proc(name):
+    try:
+        with open(os.path.join(PROC, name)) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def _cpu_times():
+    """Linux: (all, idle) CPU time since the boot; None elsewhere."""
+    head = _proc("stat").split("\n", 1)[0].split()
+    if len(head) < 9 or head[0] != "cpu":
+        return None
+    times = [int(v) for v in head[1:9]]         # the guest times after them are in user already
+    return sum(times), times[3] + times[4]      # waiting for I/O is idle too
+
+
+_last_times = None      # what the CPU load is counted from: the reading before
+
+
+def _linux_load():
+    """CPU load in % since the last call, None without /proc."""
+    global _last_times
+    before = _last_times or _cpu_times()
+    if before is None:
+        return None
+    if _last_times is None:
+        time.sleep(0.2)
+    now = _last_times = _cpu_times() or before
+    total, idle = now[0] - before[0], now[1] - before[1]
+    return max(0.0, min(100.0, (total - idle) * 100 / total)) if total > 0 else 0.0
+
+
 def processes():
-    """(CPU load of the whole Mac in %, names of the running programs)."""
+    """(CPU load of the whole computer in %, names of the running programs)."""
+    load = _linux_load()        # there ps gives each process's average since it started
     total = 0.0
     names = set()
     for line in _run("ps", "-A", "-o", "%cpu=,comm=").splitlines():
@@ -70,11 +105,15 @@ def processes():
         except ValueError:
             continue
         names.add(os.path.basename(parts[1].strip()))
-    return min(100.0, total / (os.cpu_count() or 1)), names
+    return min(100.0, total / (os.cpu_count() or 1)) if load is None else load, names
 
 
 def memory():
-    """Memory used in %, counted as Activity Monitor does (app + wired + compressed)."""
+    """Memory used in %, counted as Activity Monitor does (app + wired + compressed); on
+    Linux, what is not available to programs."""
+    kb = dict(re.findall(r"^(MemTotal|MemAvailable):\s+(\d+)", _proc("meminfo"), re.M))
+    if len(kb) == 2:
+        return 100 - int(kb["MemAvailable"]) * 100 / int(kb["MemTotal"])
     out = _run("vm_stat")
     total = _run("sysctl", "-n", "hw.memsize").strip()
     page = re.search(r"page size of (\d+) bytes", out)

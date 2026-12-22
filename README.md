@@ -177,7 +177,7 @@ restores a badge whose flash was erased.
   stored on the badge only.
 * **Companion** (macOS): with the badge on USB, `uv run tools/companion.py` and open the
   Companion app; `--notify "text"` pops a notification on the badge. On Linux only the CPU
-  load shows. `tools/companion.py` and `tools/dev.py` need pyserial, which `uv run`
+  load and the RAM show. `tools/companion.py` and `tools/dev.py` need pyserial, which `uv run`
   provides (or `pip install pyserial` in a virtualenv).
 
 ## Build from source
