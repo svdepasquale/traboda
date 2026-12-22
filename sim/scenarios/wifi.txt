@@ -29,3 +29,12 @@ wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,net:connected=RomHackC
 # The same network from Cerca reti: the lock shows, the row says it needs the password, and
 # the keyboard opens before any join.
 wait:800,key:A,wait:900,key:down,key:down,key:A,wait:2700,wifikey:RomHackCamp=q,key:up,key:A,wait:400,key:A,wait:300,key:A,wait:600,net:off,key:up,key:up,key:up,key:up,key:A,wait:900,key:down,key:down,snap:lucchetto,key:A,wait:400,snap:tastiera,net:off,key:A,key:play,wait:1200,snap:connesso,net:connected=RomHackCamp
+# Away from home: opened while the service tries two saved networks out of reach, Cerca reti
+# still lists the others, and the open one joins.
+hold:A,expect:app=home,wifisave:WiFi-Stazione=,wifisave:Vodafone-WiFi=q,net:connecting=Vodafone-WiFi,app:wifi,key:A,wait:500,snap:reti_lontano,key:down,key:down,key:A,wait:900,net:connected=RomHackCamp
+# At home the same scan stops the service before the saved network's turn: leaving the app has
+# it try again, and the badge is back online.
+hold:A,expect:app=home,wifisave:CasaMia=q,wifisave:Vodafone-WiFi=q,net:connecting=Vodafone-WiFi,app:wifi,key:A,wait:500,key:B,wait:200,key:B,expect:app=home,net:connected=CasaMia
+# Auto-connect switched off during an attempt: it stops there, and the network in range that
+# came next is not joined.
+hold:A,expect:app=home,wifisave:CasaMia=q,wifisave:Vodafone-WiFi=q,net:connecting=Vodafone-WiFi,app:wifi,key:down,key:down,key:down,key:right,wait:3500,snap:auto_off_durante,net:failed

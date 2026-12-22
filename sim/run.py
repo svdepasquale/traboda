@@ -15,6 +15,9 @@ STEPS, comma separated:
                     connecting connected failed), or net:connected=NAME for the network
                     joined too; still not there, the run ends with a traceback (smoke fails)
   wifikey:NAME=KEY  give the fake network NAME a new key (NAME= open; NAME=- out of reach)
+  wifisave:NAME=KEY save a network as the most recent one and have the Wi-Fi service try the
+                    saved ones now (it starts within a second, and not while the Wi-Fi app
+                    is open)
   screen:off        turn the screen off, as the idle timeout does
   setting:KEY=JSON  set a setting (no commas in JSON); apps read most of them as they open
   expect:WHAT=VALUE wait up to 5 s for app=NAME (the app open), timer=STATE (the countdown:
@@ -168,6 +171,10 @@ async def scenario(system):
             import network
             name, _, key = arg.partition("=")
             network.KEYS[name] = None if key == "-" else key
+        elif cmd == "wifisave":
+            name, _, key = arg.partition("=")
+            net.remember(name, key)
+            system.kick_wifi()
         else:
             raise ValueError("unknown step %r" % step)
     if system.errors:

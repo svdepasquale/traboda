@@ -9,6 +9,8 @@ wlan = None
 status = "off"          # off, scanning, connecting, connected, failed
 ssid = None
 last_sync = 0
+interrupted = False     # a scan ended a join: the Wi-Fi app has the service try again on leaving
+_given_up = 0           # bumped by give_up(): what was joining before it stops
 _radio = asyncio.Lock()     # one connection attempt at a time: they share the one WLAN
 JOIN_MS = 15000             # a join that has not connected by then failed (the simulator shortens it)
 
@@ -37,12 +39,35 @@ def rssi():
         return None
 
 
+def give_up():
+    """Ends the join under way, the auto_connect() it belongs to, and the retries MicroPython
+    runs after a dropped link."""
+    global status, _given_up
+    _given_up += 1
+    if wlan and wlan.active():     # a radio that is already off has nothing to disconnect
+        wlan.disconnect()
+    if status in ("connecting", "connected"):
+        status = "failed"
+
+
 def scan():
-    """[(ssid, rssi, channel, secure), ...] strongest first, hidden networks skipped."""
+    """[(ssid, rssi, channel, secure), ...] strongest first, hidden networks skipped.
+    Ends a join under way: the radio refuses to scan then, and MicroPython hides that behind
+    an empty list."""
+    global interrupted
     w = _wlan()
     w.active(True)
+    joining = not w.isconnected()
+    if joining:
+        if status in ("connecting", "connected"):       # connected: the link has dropped
+            interrupted = True
+        give_up()
+    found = w.scan()
+    if not found and joining:       # maybe the disconnect was still under way
+        time.sleep_ms(100)
+        found = w.scan()
     seen = {}
-    for entry in w.scan():
+    for entry in found:
         name = entry[0].decode("utf-8", "replace")
         if not name:
             continue
@@ -71,15 +96,18 @@ async def _join(name, password, timeout_ms=None):
         status = "failed"
         w.disconnect()
         raise
+    mine = _given_up
     t0 = time.ticks_ms()
-    while not w.isconnected():
+    while _given_up == mine:
+        if w.isconnected():
+            status = "connected"
+            return True
         if time.ticks_diff(time.ticks_ms(), t0) > timeout_ms:
             status = "failed"
             w.disconnect()
             return False
         await asyncio.sleep_ms(200)
-    status = "connected"
-    return True
+    return False            # give_up() has set the status and disconnected
 
 
 async def auto_connect(use_scan=True):
@@ -100,10 +128,15 @@ async def auto_connect(use_scan=True):
             status = "failed"
             return False
         order = [n for n in found if n in saved]
+    mine = _given_up            # after scan(), which bumps it too
     for name in order:
         async with _radio:
+            if _given_up != mine:
+                return False
             if connected():             # another connect joined while this one waited
                 return True
+            if not settings.get("wifi_auto", True):     # switched off meanwhile
+                break
             try:
                 ok = await _join(name, saved[name])
             except OSError:             # a radio error fails this network, not the rest
@@ -116,8 +149,8 @@ async def auto_connect(use_scan=True):
 
 def disable():
     global status
-    if wlan and wlan.active():     # a radio that is already off has nothing to disconnect
-        wlan.disconnect()
+    give_up()
+    if wlan and wlan.active():
         wlan.active(False)
     status = "off"
 

@@ -130,7 +130,8 @@ sys.show()                              # push all; sys.show(y0, y1) pushes rows
 * `traboda.settings`: `get(key, default)`, `set(key, value, save_now=True)`,
   `score(game_id, value=None)` (best score; records a new best).
 * `traboda.net`: `connected() ip() rssi() scan()` (blocking ~2.5 s: draw "searching"
-  first), `await connect(ssid, pw)`, `remember(ssid, pw)`, `forget(ssid)`,
+  first; it ends a join under way), `await connect(ssid, pw)`, `give_up()` (ends a join
+  under way), `remember(ssid, pw)`, `forget(ssid)`,
   `sync_time()`, `get_json(url)` (blocking HTTP GET).
 * `traboda.tz`: `now()` local time tuple (y, m, d, hh, mm, ss, weekday, yearday),
   `clock_valid()`, `DAYS MONTHS DAYS_LONG MONTHS_LONG` (Italian).
@@ -162,7 +163,9 @@ Steps: `app:NAME`, `wait:MS`, `key:NAME` (tap: PRESS, RELEASE, CLICK), `hold:NAM
 `env:TRABODA_NFC_FAKE=ntag215` for a fake card on the NFC reader), `net:STATE` or
 `net:connected=NAME` (waits up to 5 s for `traboda.net.status`, and the network joined;
 still not there, the run ends with a traceback, so smoke fails on it), `wifikey:NAME=KEY`
-(gives a fake network a new key: `NAME=` open, `NAME=-` out of reach), `screen:off` (as
+(gives a fake network a new key: `NAME=` open, `NAME=-` out of reach),
+`wifisave:NAME=KEY` (saves a network and has the Wi-Fi service try the saved ones, once the
+Wi-Fi app is closed), `screen:off` (as
 the idle timeout does), `expect:app=NAME`, `expect:timer=STATE` (`idle run pause ring`),
 `expect:screen=on` (each waits up to 5 s, then fails like `net:`), `setting:KEY=JSON`
 (no commas in it; most apps read settings as they open). STEPS may be

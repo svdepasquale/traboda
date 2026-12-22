@@ -71,6 +71,8 @@ class WLAN:
 
     def scan(self):
         time.sleep_ms(300)
+        if self._ssid is not None and not self.isconnected():
+            return []       # the radio refuses to scan while it joins; the port hides the error
         return [n + (_auth(n[0].decode()), False) for n in _NETS]
 
     def connect(self, ssid, key=None):

@@ -283,11 +283,17 @@ async def main(sys):
     finally:
         if not net.connected() and net.status != "connecting":
             net.disable()
+        if net.interrupted:
+            net.interrupted = False
+            sys.kick_wifi()
 
 
 async def _set_auto(nav, on):
-    """Toggles auto-connect; switching it on tries the saved networks right away."""
+    """Toggles auto-connect; switching it on tries the saved networks right away, switching it
+    off stops the attempt under way."""
     settings.set("wifi_auto", on)
+    if not on and net.status == "connecting":
+        net.give_up()
     if not on or net.connected() or net.status == "connecting" or not settings.get("wifi"):
         return None
     ok = await _wait_radio(nav, "Connessione automatica", "Reti salvate", net.auto_connect())
