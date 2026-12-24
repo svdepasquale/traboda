@@ -32,7 +32,7 @@ Pinout, quirks and what was measured on a real badge: [docs/hardware.md](docs/ha
 |---|---|
 | Walkman | WAV player with a drawn, spinning cassette; library, shuffle/repeat, seek, LED VU meter. The transport keys control it from anywhere |
 | Giochi | Snake, Blocchi (falling blocks), Mattoncini (breakout), 2048, Vola! (flappy), Memoria (Simon with the LEDs), Riflessi; best scores kept, and a 2048 game left half way can be resumed |
-| Retro-Go | boots the stock emulators (NES, Game Boy/Color, Master System/Game Gear, PC Engine, Lynx, SNES, Doom); exiting Retro-Go comes back here |
+| Retro-Go | boots the stock emulators (NES, Game Boy/Color, Master System/Game Gear, ColecoVision, PC Engine, Lynx, SNES, Game & Watch, Doom); exiting Retro-Go comes back here |
 | Luci | LED studio: effects, colours, brightness, speed, torch |
 | Orologio | big clock, timer with the LED strip as progress (it keeps counting in other apps and rings at zero, for five minutes at most), stopwatch, pomodoro |
 | Badge | conference name tag with your nickname and a matching LED animation; one style adds a QR code of a link or any text |
@@ -132,6 +132,8 @@ git pull
 python3 tools/flash.py --download
 ```
 
+With the source zip instead of a clone, download the new release's zip in place of `git pull`.
+
 Settings, Wi-Fi networks and music stay.
 
 ### Back to stock
@@ -149,7 +151,7 @@ restores a badge whose flash was erased.
 
 ### If something goes wrong
 
-* `badge not found`: switch it on, wake it from standby with any key, and use a data
+* `badge not found`: switch it on, wake it from standby with any key but ⏩, and use a data
   cable (a charge-only one shows no port at all).
 * `esptool ... needs 5 or newer` or `esptool not found`: see Tools.
 * The download fails (certificate errors are common with python.org's Python on macOS):
@@ -200,11 +202,11 @@ the digest together, since the digest wins and a tag-only bump keeps the old IDF
 * `python3 tests/smoke.py`: compiles every module for the badge and walks every app in
   the simulator, eight runs at a time (`--jobs N`; needs `micropython` and `mpy-cross`:
   `brew install micropython`).
-* `tools/dev.py sync` pushes `src/traboda` (as .mpy) onto a running badge, shadowing the
-  frozen copy, and `tools/dev.py run` restarts the OS; `tools/dev.py clean` removes the
-  copy, do it before flashing a new firmware or the old copy keeps running.
-  `tools/dev.py snap shot.png` takes a screenshot of the real screen over USB,
-  `tools/dev.py key right` presses a key.
+* `uv run tools/dev.py sync` pushes `src/traboda` (as .mpy) onto a running badge,
+  shadowing the frozen copy, and `uv run tools/dev.py run` restarts the OS;
+  `uv run tools/dev.py clean` removes the copy, do it before flashing a new firmware or
+  the old copy keeps running. `uv run tools/dev.py snap shot.png` takes a screenshot of
+  the real screen over USB, `uv run tools/dev.py key right` presses a key.
 * Releases: bump `VERSION` in `src/traboda/__init__.py`, commit, then
   `git tag vX.Y.Z && git push origin main vX.Y.Z`. CI builds the firmware, runs the smoke
   tests and publishes the release with the three images and `SHA256SUMS`; a tag that does

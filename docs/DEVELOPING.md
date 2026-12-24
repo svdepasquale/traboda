@@ -184,5 +184,5 @@ advertisers, HTTP answered from `sim/fixtures/`, SD card with three short WAVs).
 Python exception in your app shows as an "Errore in ..." dialog in the snapshot and in
 the console. A new fake for your own hardware goes in a new file under `sim/fake/`.
 
-On the badge: `tools/dev.py sync` (then `tools/dev.py run`), `tools/dev.py snap x.png`,
-`tools/dev.py key right`.
+On the badge: `uv run tools/dev.py sync` (then `uv run tools/dev.py run`),
+`uv run tools/dev.py snap x.png`, `uv run tools/dev.py key right`.
